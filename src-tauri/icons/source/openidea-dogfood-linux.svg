@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 512 512" role="img" aria-label="OpenIDEA Dogfood">
+<defs><filter id="grey"><feColorMatrix type="saturate" values="0"/></filter></defs>
+<g filter="url(#grey)"><g transform="translate(-10 -10) scale(1.0390625)"><svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <rect id="plate" x="36" y="36" width="440" height="440" rx="96"/>
+  <use href="#plate" fill="#FFFFFF" stroke="#1A1D21" stroke-width="6"/>
+  <g fill="none" stroke-width="10" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="2">
+    <path stroke="#2DA44E" d="M168 156V372"/>
+    <path stroke="#1F6FEB" d="M344 156V372"/>
+    <path stroke="#E36209" d="M168 156 L256 250"/>
+    <path stroke="#8250DF" d="M344 156 L256 250"/>
+    <path stroke="#BF8700" d="M256 250V332"/>
+  </g>
+  <g fill="#FFFFFF" stroke-width="10">
+    <circle cx="168" cy="156" r="26" stroke="#2DA44E"/>
+    <circle cx="168" cy="372" r="26" stroke="#2DA44E"/>
+    <circle cx="344" cy="156" r="26" stroke="#1F6FEB"/>
+    <circle cx="344" cy="372" r="26" stroke="#1F6FEB"/>
+    <circle cx="256" cy="250" r="26" stroke="#E36209"/>
+    <circle cx="256" cy="332" r="26" stroke="#BF8700"/>
+  </g>
+</svg></g></g>
+</svg>
