@@ -1,100 +1,31 @@
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="src-tauri/icons/source/openidea-wordmark-dark.svg">
-    <img src="src-tauri/icons/source/openidea-wordmark.svg" alt="OpenIDEA" height="56">
-  </picture>
+  <img src="src/assets/openmerge-icon.png" alt="OpenMerge" width="128">
 </p>
 
 <p align="center">
-  The IDE you know, rebuilt in Rust.
+  <strong>OpenMerge</strong><br>
+  受 Rebased 和 Openidea 启发的 Git 客户端。
 </p>
 
-<p align="center">
-  English · <a href="README.zh-CN.md">简体中文</a> · <a href="README.tr.md">Türkçe</a> · <a href="README.ru.md">Русский</a> · <a href="README.ja.md">日本語</a>
-</p>
+打开一个文件夹之后，主区域是 Git 提交记录，下方控制台横跨整行，左侧是提交和项目。分支列表可以从记录左侧展开。
 
-<p align="center">
-  <a href="https://github.com/l0ng-ai/openidea/releases/latest"><b>Download</b></a>
-  &nbsp;·&nbsp;
-  <a href="https://openidea.sh">Website</a>
-  &nbsp;·&nbsp;
-  <a href="https://openidea.sh/en/introduction">Docs</a>
-  &nbsp;·&nbsp;
-  <a href="#benchmark">Benchmark</a>
-  &nbsp;·&nbsp;
-  <a href="#plugins">Plugins</a>
-  &nbsp;·&nbsp;
-  <a href="#community">Community</a>
-</p>
+Git 操作沿用 Openidea 里现成的流程：提交、部分提交、变更列表、贮藏、搁置、分支、合并、变基、冲突、追溯、工作树、签名和克隆。编辑器用来查看和修改文件、差异和冲突，改动会进入变更列表。另外有一个终端，也可以通过 SSH 打开远程仓库。
 
-https://github.com/user-attachments/assets/234dd54c-1255-4b3a-b35c-533d78d737c0
+## 从源码运行
 
-OpenIDEA brings the IntelliJ IDEA way of working — its keymap, its tool windows,
-its search-everything habits — to a native app with a Rust core.
-
-Editor, code insight, debugger, Git, terminal, database and HTTP clients,
-for 60+ languages. Builds for macOS, Windows and Linux.
-
-On macOS you can also install it with Homebrew:
+需要 Node.js 22、pnpm 和 Rust 1.100。
 
 ```bash
-brew install --cask l0ng-ai/tap/openidea
+pnpm install
+pnpm tauri dev
 ```
 
-## Sponsors
+## 来源
 
-<table>
-  <tr>
-    <td width="180" align="center"><a href="https://openidea.hualong-ai.com/"><img src=".github/assets/hualong.png" alt="HuaLongAI" width="150"></a></td>
-    <td>Thanks to <strong>HuaLongAI</strong> for sponsoring this project!<br>HuaLongAI is a stable, efficient API relay service for Codex, DeepSeek and Claude models, with 100% direct access to official sources, undiluted models and an average SLA above 99.2%. It offers transparent, token-level billing you can verify line by line, plus enterprise contracts and invoices. <a href="https://openidea.hualong-ai.com/">Sign up through OpenIDEA to get $2 in free credit.</a></td>
-  </tr>
-</table>
+代码改自 [Openidea](https://github.com/l0ng-ai/openidea)，产品想法参考 [Rebased](https://github.com/detachhead/rebased)。
 
-## Benchmark
+## 许可
 
-Opening [freqtrade](https://github.com/freqtrade/freqtrade) (Python, ~770 files)
-with warm caches, median of 5 runs:
+[Apache 2.0](LICENSE)。第三方素材见 [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md)。
 
-|                             | OpenIDEA          | IntelliJ IDEA 2026.2.3 |
-| --------------------------- | ----------------- | ---------------------- |
-| Window with the project     | **0.9 s**         | 3.1 s                  |
-| Ready (CPU settled)         | **1.1 s**         | 13.2 s                 |
-| Memory (USS, all processes) | **169 MB**        | 2011 MB                |
-| CPU time until ready        | **2.4 s**         | 47.9 s                 |
-| Idle CPU                    | **4 %** of a core | 7 % of a core          |
-| Quit                        | **0.3 s**         | 5.9 s                  |
-
-A release build of OpenIDEA from `main` and IDEA with default settings and plugins, on
-Windows 11, 32-core AMD, 62 GB RAM.
-IDEA analyses Python more deeply, so "ready" doesn't mean the same work on
-both sides. Both are measured from the outside, the same way: see
-[`perf/compare`](perf/compare) to run it on your machine and projects.
-
-## Plugins
-
-Plugins add actions, completion, quick fixes, tool windows, custom editors,
-themes, file icons and languages. They run as sandboxed WebAssembly components;
-themes, icon themes and languages need no code at all.
-
-Install them from Settings › Plugins, or start your own with
-`openidea-plugin new` — see [Writing OpenIDEA plugins](https://openidea.sh/en/plugins).
-The plugin API is still a preview.
-
-## Community
-
-- [Discord](https://discord.gg/AsZqMgxZm) — questions, feedback and release news.
-- QQ group (ID `959996167`) — scan to join:
-
-  <img src=".github/assets/qq-group-qr.png" alt="OpenIDEA QQ group QR code" width="200">
-
-- WeChat group — scan to join:
-
-  <img src=".github/assets/wechat-group-8.png" alt="WeChat group QR code" width="200">
-
-- Contributing: see [CONTRIBUTING.md](CONTRIBUTING.md) and the [contributor docs](https://openidea.sh/en/contribute/setup).
-
-## License
-
-[Apache 2.0](LICENSE). Bundled third-party assets are listed in [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).
-
-<sub>Not affiliated with JetBrains. IntelliJ IDEA is a trademark of JetBrains s.r.o.</sub>
+与 JetBrains 无关。IntelliJ IDEA 是 JetBrains s.r.o. 的商标。
