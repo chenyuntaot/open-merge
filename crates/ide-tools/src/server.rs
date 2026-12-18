@@ -10,15 +10,13 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 
 const RELEASES: &str = "https://github.com/chenyuntaot/open-merge/releases/download";
-/// OpenMerge publishes no CNB mirror (`CNB_TOKEN` is unset and `cnb-mirror.yml` still targets
-/// the upstream repo), so the mirror slot is the same GitHub release. A Chinese UI prefers
-/// this slot first; leaving it on `cnb.cool/l0ng-ai/openidea` 404s for every OpenMerge version.
-const CNB_RELEASES: &str = RELEASES;
+/// Tried first when the UI prefers the mirror (a Chinese UI). This used to be cnb.cool.
+const GITEE_RELEASES: &str = "https://gitee.com/chenyuntao-0123/open-merge/releases/download";
 
 /// Where [`fetch`] downloads a server from.
 #[derive(Clone, Debug, Default)]
 pub struct ReleaseSource {
-    /// Try the CNB mirror before GitHub (the app's update source is CNB).
+    /// Try Gitee before GitHub. A Chinese UI sets this; that slot used to be cnb.cool.
     pub prefer_mirror: bool,
     /// The updater's minisign public key (tauri.conf.json `plugins.updater.pubkey`). Releases
     /// sign each server archive with the updater key, so a signed archive verifies whichever
@@ -28,7 +26,7 @@ pub struct ReleaseSource {
 
 impl ReleaseSource {
     fn bases(&self) -> [&'static str; 2] {
-        if self.prefer_mirror { [CNB_RELEASES, RELEASES] } else { [RELEASES, CNB_RELEASES] }
+        if self.prefer_mirror { [GITEE_RELEASES, RELEASES] } else { [RELEASES, GITEE_RELEASES] }
     }
 }
 
@@ -48,8 +46,8 @@ pub fn cached_path(app_data: &Path, version: &str, os: &str, arch: &str) -> Path
 
 /// The server of `version` for `os`-`arch`: the cached download, or the release
 /// asset downloaded now. A signed archive (`.sig`, the updater key) is taken from `source`'s
-/// preferred host first, then the other; a release without signatures falls back to GitHub
-/// and its `.sha256`.
+/// preferred host first, then the other. With no signature, the same order is used and the
+/// archive is checked against that host's `.sha256`.
 pub fn fetch(
     app_data: &Path,
     version: &str,
@@ -67,7 +65,6 @@ pub fn fetch(
         return Err(IdeError::unavailable(format!("remote development does not support {os}-{arch} hosts")));
     }
     let name = asset_name(os, arch);
-    let url = format!("{RELEASES}/v{version}/{name}");
     let dir = dest.parent().expect("cached path has a parent");
     std::fs::create_dir_all(dir)?;
     let staging = tempfile_dir(dir)?;
@@ -79,21 +76,37 @@ pub fn fetch(
             return install(&archive, &staging, &dest);
         }
         // The binary runs on the remote host: never install it unverified.
-        let checksum_url = format!("{url}.sha256");
-        let sha256 = sources::parse_checksum(&http.get_text(&checksum_url, cancel)?, &name)
-            .ok_or_else(|| IdeError::unavailable(format!("no SHA-256 for {name} at {checksum_url}")))?;
-        let dl = sources::Download {
-            version: version.to_owned(),
-            checksum_url: None,
-            name,
-            url,
-            size: None,
-            sha256: Some(sha256),
-        };
-        // The remote server binary is not part of Tools › Download sources: it always comes
-        // from its own release.
-        let archive = fetch_verified(&Default::default(), &http, &dl, &staging, cancel, emit)?;
-        install(&archive, &staging, &dest)
+        let mut missed = Vec::new();
+        for base in source.bases() {
+            if cancel.is_cancelled() {
+                return Err(IdeError::cancelled());
+            }
+            let url = format!("{base}/v{version}/{name}");
+            let checksum_url = format!("{url}.sha256");
+            let text = match http.get_text(&checksum_url, cancel) {
+                Ok(text) => text,
+                Err(e) if e.kind == ErrorKind::Cancelled => return Err(e),
+                Err(e) => {
+                    missed.push(format!("{checksum_url}: {}", e.message));
+                    continue;
+                }
+            };
+            let sha256 = sources::parse_checksum(&text, &name)
+                .ok_or_else(|| IdeError::unavailable(format!("no SHA-256 for {name} at {checksum_url}")))?;
+            let dl = sources::Download {
+                version: version.to_owned(),
+                checksum_url: None,
+                name: name.clone(),
+                url,
+                size: None,
+                sha256: Some(sha256),
+            };
+            // The remote server binary is not part of Tools › Download sources: it always comes
+            // from its own release.
+            let archive = fetch_verified(&Default::default(), &http, &dl, &staging, cancel, emit)?;
+            return install(&archive, &staging, &dest);
+        }
+        Err(IdeError::unavailable(format!("no SHA-256 for {name}: {}", missed.join("; "))))
     })();
     let _ = std::fs::remove_dir_all(&staging);
     result
@@ -249,9 +262,11 @@ mod tests {
     #[test]
     fn the_preferred_source_comes_first() {
         let github = ReleaseSource::default();
-        assert_eq!(github.bases(), [RELEASES, CNB_RELEASES]);
-        let cnb = ReleaseSource { prefer_mirror: true, updater_pubkey: None };
-        assert_eq!(cnb.bases(), [CNB_RELEASES, RELEASES]);
+        assert_eq!(github.bases(), [RELEASES, GITEE_RELEASES]);
+        let mirror = ReleaseSource { prefer_mirror: true, updater_pubkey: None };
+        assert_eq!(mirror.bases(), [GITEE_RELEASES, RELEASES]);
+        assert_eq!(GITEE_RELEASES, "https://gitee.com/chenyuntao-0123/open-merge/releases/download");
+        assert_eq!(RELEASES, "https://github.com/chenyuntaot/open-merge/releases/download");
     }
 
     #[test]
