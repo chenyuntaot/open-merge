@@ -192,8 +192,8 @@ export function trackCommitWindow(): () => void {
           return n || null;
         },
       });
-      // The Git window's Local Changes / Shelf / Stash tabs are gone: back to its Log.
-      if (["changes", "shelf", "stashes"].includes(useGitLog.getState().tab)) selectGitTab("log");
+      // The Git window's Local Changes / Shelf / Stash tabs are gone. The log stays in the editor.
+      if (["changes", "shelf", "stashes"].includes(useGitLog.getState().tab)) selectGitTab("console");
     } else if (!nonModal && dispose) {
       dispose();
       dispose = null;

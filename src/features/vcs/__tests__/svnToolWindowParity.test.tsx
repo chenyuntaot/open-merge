@@ -118,7 +118,7 @@ import { useProject } from "@/platform/project";
 import { useTasks } from "@/workbench/tasks";
 import { registerVcsActions } from "../actions";
 import { VcsDialogHost } from "../dialogs";
-import { GitToolWindow } from "../GitLog";
+import { GitTabs, GitToolWindow } from "../GitLog";
 import { gitTabs } from "../gitTabs";
 import { useGitLog } from "../logStore";
 import { notifyUpdated } from "../ops";
@@ -218,6 +218,20 @@ describe("the tool window and its tabs", () => {
     render(<GitToolWindow />);
     expect(screen.getByText(empty)).toBeInTheDocument();
     expect(screen.getByRole("log", { name })).toBeInTheDocument();
+  });
+
+  it("shows the console for the repository log tab instead of a second log", () => {
+    useVcs.setState({ kinds: { [A]: "git", [B]: "git" } });
+    useGitLog.setState({ tab: "log" });
+    render(
+      <>
+        <GitTabs />
+        <GitToolWindow />
+      </>,
+    );
+    expect(screen.queryByRole("tab", { name: "Log" })).toBeNull();
+    expect(screen.getByRole("tab", { name: "Console" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByText("Git commands run by the IDE appear here.")).toBeInTheDocument();
   });
 
   it("H11: a project without Subversion lists no Update Info tab", () => {

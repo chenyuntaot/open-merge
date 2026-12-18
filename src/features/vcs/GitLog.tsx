@@ -8,6 +8,7 @@ import {
   IconButton,
   SplitGroup,
   SplitHandle,
+  SplitIdScope,
   SplitPanel,
   T,
   Tabs,
@@ -17,7 +18,7 @@ import { copySelectionOnKeyDown } from "@/ui/selectableText";
 import { useSelectionVisibility } from "@/ui/useSelectionBoundary";
 import { spanStyle } from "@/ui/ansi";
 import clsx from "clsx";
-import { useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { LocalChangesView, StashContent, tabItems, useStashTabCounts } from "./CommitView";
 import styles from "./GitLog.module.css";
 import { WorktreesPanel } from "./WorktreesPanel";
@@ -100,29 +101,33 @@ function useGitTabs() {
   return { tabs, shown: shownTab(tab, tabs, combine) };
 }
 
-/** Tool window header: [Local Changes / Stash…] Log, log tabs, Console and Worktrees content tabs. */
+/** Tool window header: [Local Changes / Stash…] log tabs, Console and Worktrees. The repository log is the editor. */
 export function GitTabs() {
   const available = useVcs((s) => s.available);
   const external = useGitLog((s) => s.logTabs.some((t) => t.id === s.tab && t.readOnly));
   const { tabs, shown } = useGitTabs();
   const system = useConsoleSystem();
+  const visible = tabs.filter((t) => t.id !== "log");
   if (!available && !external) return null;
   return (
     <Tabs
       variant="compact"
       className={styles.headerTabs}
-      activeId={shown}
+      activeId={shown === "log" ? "console" : shown}
       onSelect={selectGitTab}
       onClose={(id) => (isSvnUpdateTab(id) ? closeSvnUpdateTab(id) : closeLogTab(id))}
       aria-label={system === "git" ? "Git" : system === "subversion" ? "Subversion" : tx("Version Control")}
       panelIdPrefix="openidea-git"
-      items={tabItems(tabs)}
+      items={tabItems(visible)}
     />
   );
 }
 
 export function GitToolWindow() {
   const { shown } = useGitTabs();
+  // The repository log fills the editor. Mounting it again here repeats splitter panel ids
+  // (`commits`, `details`, …) and React unmounts the workbench — a white window.
+  const display = shown === "log" ? "console" : shown;
   const available = useVcs((s) => s.available);
   const external = useGitLog((s) => s.logTabs.some((t) => t.id === s.tab && t.readOnly));
   // The log's rows, graph and branch tree are too much for WebKit to relayout at every step of a
@@ -132,10 +137,10 @@ export function GitToolWindow() {
   // The last log tab shown stays mounted (hidden, keeping its layout) while another tab is shown,
   // so switching back to it neither rebuilds its rows, graph and branch tree nor reloads it.
   const logTabs = useGitLog((s) => s.logTabs);
-  const logShown = isLogTab(shown, logTabs);
+  const logShown = isLogTab(display, logTabs);
   const [lastLog, setLastLog] = useState<string | null>(null);
-  if (logShown && lastLog !== shown) setLastLog(shown);
-  const keptLog = logShown ? shown : lastLog && isLogTab(lastLog, logTabs) ? lastLog : null;
+  if (logShown && lastLog !== display) setLastLog(display);
+  const keptLog = logShown ? display : lastLog && isLogTab(lastLog, logTabs) ? lastLog : null;
   const logHost = useRef<HTMLDivElement>(null);
   useSelectionVisibility(logHost, !!keptLog && (available || external));
   if (!available && !external)
@@ -149,23 +154,23 @@ export function GitToolWindow() {
       ref={root}
       className={styles.root}
       role="tabpanel"
-      id={`openidea-git-panel-${shown}`}
-      aria-labelledby={`openidea-git-tab-${shown}`}
+      id={`openidea-git-panel-${display}`}
+      aria-labelledby={`openidea-git-tab-${display}`}
     >
-      {shown === "changes" ? (
+      {display === "changes" ? (
         <LocalChangesView />
-      ) : shown === "shelf" || shown === "stashes" ? (
-        <StashContent tab={shown} toolWindow="git" />
-      ) : shown === "console" ? (
+      ) : display === "shelf" || display === "stashes" ? (
+        <StashContent tab={display} toolWindow="git" />
+      ) : display === "console" ? (
         <ConsoleView />
-      ) : shown === "incoming" ? (
+      ) : display === "incoming" ? (
         <SvnIncomingPanel />
-      ) : shown === "worktrees" ? (
+      ) : display === "worktrees" ? (
         <WorktreesPanel className={styles.worktrees} listClassName={styles.worktreeList} />
-      ) : shown === "svnInfo" ? (
+      ) : display === "svnInfo" ? (
         <SvnWorkingCopiesPanel />
-      ) : isSvnUpdateTab(shown) ? (
-        <SvnUpdateInfo key={shown} id={shown} />
+      ) : isSvnUpdateTab(display) ? (
+        <SvnUpdateInfo key={display} id={display} />
       ) : null}
       {keptLog && (
         <div ref={logHost} className={clsx(styles.logHost, !logShown && styles.logHidden)} inert={!logShown}>
@@ -184,6 +189,9 @@ export function GitToolWindow() {
 
 export function LogView({ branchRail = false }: { branchRail?: boolean } = {}) {
   const scope = useContext(LogIdContext);
+  // A file-history tab sits beside the editor's repository log. Its panels need their own ids.
+  const splitScope = scope && scope !== "log" ? scope : "";
+  const scoped = (node: ReactNode) => (splitScope ? <SplitIdScope id={splitScope}>{node}</SplitIdScope> : node);
   const shown = useGitLog((s) => s.shownLog);
   const active = !scope || scope === shown;
   const version = useVcs((s) => s.version);
@@ -307,7 +315,7 @@ export function LogView({ branchRail = false }: { branchRail?: boolean } = {}) {
   }, [version, active]);
 
   if (historyPath && historyPath === filePath)
-    return (
+    return scoped(
       // Its own layout per preview location, so each keeps its sizes (IDEA: vcs.history.diff.splitter.proportion).
       <SplitGroup
         key={historyDiff ?? "none"}
@@ -347,10 +355,10 @@ export function LogView({ branchRail = false }: { branchRail?: boolean } = {}) {
             </SplitPanel>
           </>
         )}
-      </SplitGroup>
+      </SplitGroup>,
     );
 
-  const panes = (
+  const panes = scoped(
     // Its own layout without the Branches pane, so each keeps its sizes.
     <SplitGroup
       key={showBranches ? "branches" : "no-branches"}
@@ -435,16 +443,16 @@ export function LogView({ branchRail = false }: { branchRail?: boolean } = {}) {
           </SplitPanel>
         </>
       )}
-    </SplitGroup>
+    </SplitGroup>,
   );
   if (!(branchRail && showBranches && !branchesOpen)) return panes;
-  return (
+  return scoped(
     <div className={styles.logFrame}>
       <button type="button" className={styles.branchRail} onClick={() => setBranchesOpen(true)}>
         <T>Branches</T>
       </button>
       {panes}
-    </div>
+    </div>,
   );
 }
 

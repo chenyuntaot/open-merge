@@ -34,6 +34,17 @@ import styles from "./Splitter.module.css";
 
 const SplitResetContext = createContext<((handle: HTMLElement, defaultHandled: boolean) => void) | null>(null);
 
+/** Prefixes panel ids for one instance. Panel ids are document-wide; two logs otherwise collide and unmount the app. */
+const SplitIdPrefix = createContext("");
+
+export function SplitIdScope({ id, children }: { id: string; children: ReactNode }) {
+  return <SplitIdPrefix.Provider value={id}>{children}</SplitIdPrefix.Provider>;
+}
+
+function scopedId(prefix: string, id: string | undefined): string | undefined {
+  return prefix && id ? `${prefix}:${id}` : id;
+}
+
 function savedLayout(storageKey: string | undefined): Record<string, number> | undefined {
   try {
     const value: unknown = storageKey ? JSON.parse(localStorage.getItem(storageKey) ?? "null") : null;
@@ -126,6 +137,7 @@ export function SplitGroup({
     [rest.disabled, saveLayout],
   );
   const phone = useFormFactor((s) => s.formFactor === "phone");
+  const idPrefix = useContext(SplitIdPrefix);
   if (phone && (rest.orientation ?? "horizontal") === "horizontal") {
     return <PhoneSplit className={clsx(styles.group, className)}>{rest.children}</PhoneSplit>;
   }
@@ -134,6 +146,7 @@ export function SplitGroup({
       <Group
         className={clsx(styles.group, className)}
         {...rest}
+        id={scopedId(idPrefix, rest.id)}
         disableCursor
         groupRef={group}
         onLayoutChange={onLayoutChange}
@@ -153,7 +166,8 @@ export interface SplitPanelProps extends PanelProps {
 }
 
 export function SplitPanel({ className, title: _title, ...rest }: SplitPanelProps) {
-  return <Panel className={clsx(styles.panel, className)} {...rest} />;
+  const idPrefix = useContext(SplitIdPrefix);
+  return <Panel className={clsx(styles.panel, className)} {...rest} id={scopedId(idPrefix, rest.id)} />;
 }
 
 /** The `SplitPanel`s among `children`, through fragments and conditionals. */

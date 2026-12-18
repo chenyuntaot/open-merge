@@ -1298,7 +1298,16 @@ export function registerVcsActions(): () => void {
         // A branch or a path gets a tab of its own; the main Log keeps its filters.
         if (a.path) openLogTab("history", a.path);
         else if (a.branch) openLogTab("branch", a.branch);
-        else selectGitTab("log");
+        else {
+          // The repository log is the editor. The tool window's Log tab mounted a second copy
+          // and its splitter ids unmounted the workbench.
+          const editor = maybeEditorService();
+          if (editor) {
+            void editor.openInput({ kind: "openmerge-log", key: "openmerge-log" }, { pinned: true, focus: true });
+            return;
+          }
+          selectGitTab("console");
+        }
         showGitWindow();
       },
     },

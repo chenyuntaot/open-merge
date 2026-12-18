@@ -9,9 +9,11 @@ use ide_core::{IdeError, IdeResult};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-const RELEASES: &str = "https://github.com/l0ng-ai/openidea/releases/download";
-/// The CNB copy of every published release (`cnb-mirror.yml`), the updater's other source.
-const CNB_RELEASES: &str = "https://cnb.cool/l0ng-ai/openidea/-/releases/download";
+const RELEASES: &str = "https://github.com/chenyuntaot/open-merge/releases/download";
+/// OpenMerge publishes no CNB mirror (`CNB_TOKEN` is unset and `cnb-mirror.yml` still targets
+/// the upstream repo), so the mirror slot is the same GitHub release. A Chinese UI prefers
+/// this slot first; leaving it on `cnb.cool/l0ng-ai/openidea` 404s for every OpenMerge version.
+const CNB_RELEASES: &str = RELEASES;
 
 /// Where [`fetch`] downloads a server from.
 #[derive(Clone, Debug, Default)]
@@ -119,8 +121,12 @@ fn fetch_signed(
         }
         let url = format!("{base}/v{version}/{name}");
         let signature = match http.get_text_or_empty_on_404(&format!("{url}.sig"), cancel) {
-            Ok(text) if !text.trim().is_empty() => text,
-            Ok(_) => continue,
+            // A missing signature is `[]`: that helper uses an empty JSON array for HTTP 404.
+            // Treating it as a signature makes the archive download fail and skips the checksum.
+            Ok(text) => match signature_body(&text) {
+                Some(_) => text,
+                None => continue,
+            },
             Err(e) if e.kind == ErrorKind::Cancelled => return Err(e),
             Err(e) => {
                 failures.push(format!("{url}.sig: {}", e.message));
@@ -142,6 +148,13 @@ fn fetch_signed(
         return Ok(None);
     }
     Err(IdeError::unavailable(format!("no verified {name}: {}", failures.join("; "))))
+}
+
+/// A signature body, or nothing when the file is missing. `get_text_or_empty_on_404` answers
+/// HTTP 404 with `[]`.
+fn signature_body(text: &str) -> Option<&str> {
+    let text = text.trim();
+    if text.is_empty() || text == "[]" { None } else { Some(text) }
 }
 
 /// Checks `data` against a Tauri updater signature: both the key and the `.sig` file are the
@@ -216,6 +229,14 @@ mod tests {
     const PUBKEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEFDRjEyM0Y5NkQ2N0MxQzIKUldUQ3dXZHQrU1B4ckljNDNHNXR6QnBUQUI2WUVuSlZtNVk0cVYveGpmcEQ3cG1yYzlJN2thK24K";
     const PAYLOAD: &[u8] = b"openidea-server test payload\n";
     const SIGNATURE: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUQ3dXZHQrU1B4ckZwcVlHejllNUl1T3h3Nk1ybVNPeWh6dTR5dXBwRmNSblE0ODBWZkdRLzZPZU16Y3NBN1hnbnpBNTk3K0VZQlk0bGkyaFlJdklQc3ZWWFdwK2F0ZEE0PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1OTYxNTY5CWZpbGU6cGF5bG9hZC5negpBNm52UVFPdEczK3NLZnVyOXBtVk1uUnFnYUNyRXF1bWpYbWN2RGt1SFEwV0x1b0dxb204RjJIYmo2dWlmSUtqaXdWdnRXVk9BYnpZQWFXM2JVVEhCdz09Cg==";
+
+    #[test]
+    fn a_missing_signature_file_is_not_a_signature() {
+        assert!(signature_body("").is_none());
+        assert!(signature_body("[]").is_none());
+        assert!(signature_body("  []\n").is_none());
+        assert_eq!(signature_body(SIGNATURE), Some(SIGNATURE));
+    }
 
     #[test]
     fn archives_verify_against_the_updater_key() {
