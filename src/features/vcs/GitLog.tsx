@@ -374,7 +374,7 @@ export function LogView({ branchRail = false }: { branchRail?: boolean } = {}) {
             <div className={styles.branchPane}>
               {branchRail && (
                 <button type="button" className={styles.branchCollapse} onClick={() => setBranchesOpen(false)}>
-                  <T>Branches</T>
+                  <T>Branches and Tags</T>
                 </button>
               )}
               <div className={styles.branchBody}>
@@ -449,7 +449,7 @@ export function LogView({ branchRail = false }: { branchRail?: boolean } = {}) {
   return scoped(
     <div className={styles.logFrame}>
       <button type="button" className={styles.branchRail} onClick={() => setBranchesOpen(true)}>
-        <T>Branches</T>
+        <T>Branches and Tags</T>
       </button>
       {panes}
     </div>,

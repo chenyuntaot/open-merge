@@ -1271,6 +1271,7 @@
   "Branch: {displayLabel}": "分支：{displayLabel}",
   "Branches": "分支",
   "Branches Popup Options": "分支弹出窗口选项",
+  "Branches and Tags": "分支与标签",
   "Branches have diverged": "分支已分叉",
   "Branches of {root}": "{root} 的分支",
   "Branches pane": "分支面板",

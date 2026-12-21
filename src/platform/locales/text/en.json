@@ -743,6 +743,7 @@
   "Branch to rebase": "Branch to rebase",
   "Branch {branch} will be pushed with these commits:": "Branch {branch} will be pushed with these commits:",
   "Branch: {displayLabel}": "Branch: {displayLabel}",
+  "Branches and Tags": "Branches and Tags",
   "Branches have diverged": "Branches have diverged",
   "Branches pane": "Branches pane",
   "Break existing locks owned by other users (--force)": "Break existing locks owned by other users (--force)",
