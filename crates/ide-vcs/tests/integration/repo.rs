@@ -3008,6 +3008,18 @@ fn smart_checkout_puts_changes_back_if_it_cannot_create_the_shelf() {
     assert_eq!(fx.read("f.txt"), "local\n");
     assert!(repo.stashes().unwrap().is_empty());
     assert!(!fx.path(".git/openidea-saved-changes").exists());
+
+    let data = fx._tmp.path().join("data");
+    std::fs::create_dir(&data).unwrap();
+    std::fs::write(data.join("vcs"), "not a directory").unwrap();
+    let storage = Arc::new(local_changes::LocalChangesStorage::new(&data, &fx.dir));
+    repo.set_local_changes_storage(storage, true, true);
+    assert!(repo.checkout_with("other", false, &opts).is_err());
+    assert_eq!(fx.git(&["branch", "--show-current"]), "main");
+    assert_eq!(fx.git(&["show", ":f.txt"]), "staged");
+    assert_eq!(fx.read("f.txt"), "local\n");
+    assert!(repo.stashes().unwrap().is_empty());
+    assert!(!fx.path(".git/openidea-saved-changes").exists());
 }
 
 #[test]

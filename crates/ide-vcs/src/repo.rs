@@ -196,7 +196,7 @@ pub(crate) fn discover(path: &Path) -> IdeResult<Option<Repo>> {
         ignored: Default::default(),
         cli_status: Default::default(),
         stale: std::sync::atomic::AtomicBool::new(false),
-        automatic_shelf: Default::default(),
+        shelf_settings: Default::default(),
         log_index: Default::default(),
         ref_decorations: Default::default(),
         log_signatures: Default::default(),

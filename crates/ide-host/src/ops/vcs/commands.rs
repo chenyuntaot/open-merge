@@ -642,20 +642,6 @@ fn create_staging_patch(
     Ok(patch)
 }
 
-// ---- shelf (`.openidea/shelf`) and change lists (`.openidea/changelists.json`) ----
-
-const PRIVATE_ENTRIES: [&str; 2] = ["/shelf/", "/changelists.json"];
-
-fn shelf_dir(root: &Path) -> PathBuf {
-    ide_core::project_dir::path(root, "shelf")
-}
-
-fn keep_private(root: &Path) {
-    if let Err(e) = ide_vcs::changelists::ensure_ignored(&ide_core::project_dir::path(root, ""), &PRIVATE_ENTRIES) {
-        tracing::warn!("could not update .openidea/.gitignore: {e}");
-    }
-}
-
 /// Directory Mappings: the repository roots detection finds, before any are excluded or added.
 #[command(trust = always)]
 pub async fn vcs_detected_roots(host: &Host, window: &str) -> IdeResult<Vec<PathBuf>> {
@@ -3429,7 +3415,7 @@ pub async fn vcs_shelve(host: &Host, window: &str, name: String, paths: Vec<Path
     host.require_trust(window)?;
     let project = host.project(window)?;
     blocking(move || {
-        let shelf = shelf_dir(&project.root);
+        let shelf = project.local_changes.shelf_dir()?;
         if let Some(backend) = paths.iter().find_map(|path| project.backend_of(path)) {
             return shelve_working_copy(&project, backend.as_ref(), &shelf, &name, &paths);
         }
@@ -3438,7 +3424,6 @@ pub async fn vcs_shelve(host: &Host, window: &str, name: String, paths: Vec<Path
             return Err(ide_core::IdeError::invalid("select files in a git repository to shelve"));
         }
         if let [(repo, selected)] = groups.as_slice() {
-            keep_private(&project.root);
             return project
                 .with_repo_recorded(Some(repo.root()), Some("Shelve"), |r| r.shelve(&shelf, &name, selected));
         }
@@ -3479,7 +3464,6 @@ fn shelve_working_copy(
         ));
     }
     let patch = wc.shelf_patch(paths)?;
-    keep_private(&project.root);
     let entry = ide_vcs::shelf::save(shelf, name, wc.root(), backend.head_label(), &patch)?;
     project.backend_recorded(backend, Some("Shelve"), |_| wc.shelf_revert(paths, &patch))?;
     project.vcs_changed();
@@ -3500,7 +3484,7 @@ fn shelved_working_copy(
 pub async fn vcs_shelves(host: &Host, window: &str) -> IdeResult<Vec<ShelvedChangeList>> {
     let project = host.project(window)?;
     blocking(move || {
-        let mut shelves = ide_vcs::shelf::list(&shelf_dir(&project.root))?;
+        let mut shelves = ide_vcs::shelf::list(&project.local_changes.shelf_dir()?)?;
         let primary = project.repos().primary().map(|r| ide_core::IpcPath::from(r.root().to_path_buf()));
         for entry in &mut shelves {
             if entry.repo.is_none() {
@@ -3525,7 +3509,7 @@ pub async fn vcs_unshelve(
     host.require_trust(window)?;
     let project = host.project(window)?;
     blocking(move || {
-        let shelf = shelf_dir(&project.root);
+        let shelf = project.local_changes.shelf_dir()?;
         let selections = ide_vcs::shelf::selections(&shelf, &id, path.as_deref())?;
         let working_copies: Vec<_> =
             selections.iter().map(|selection| shelved_working_copy(&project, selection)).collect();
@@ -3560,13 +3544,13 @@ pub async fn vcs_unshelve(
 #[command(trust = trusted)]
 pub async fn vcs_shelf_delete(host: &Host, window: &str, id: String, path: Option<String>) -> IdeResult<()> {
     let project = host.project(window)?;
-    blocking(move || ide_vcs::shelf::delete_path(&shelf_dir(&project.root), &id, path.as_deref())).await
+    blocking(move || ide_vcs::shelf::delete_path(&project.local_changes.shelf_dir()?, &id, path.as_deref())).await
 }
 
 #[command(trust = trusted)]
 pub async fn vcs_shelf_rename(host: &Host, window: &str, id: String, name: String) -> IdeResult<()> {
     let project = host.project(window)?;
-    blocking(move || ide_vcs::shelf::rename(&shelf_dir(&project.root), &id, &name)).await
+    blocking(move || ide_vcs::shelf::rename(&project.local_changes.shelf_dir()?, &id, &name)).await
 }
 
 #[command(trust = always)]
@@ -3579,7 +3563,7 @@ pub async fn vcs_shelf_patch(
 ) -> IdeResult<String> {
     let project = host.project(window)?;
     blocking(move || {
-        let shelf = shelf_dir(&project.root);
+        let shelf = project.local_changes.shelf_dir()?;
         let Some(base) = base else { return ide_vcs::shelf::selected_patch(&shelf, &id, path.as_deref()) };
         let base = patch_export_base(&project, base)?;
         let repos = project.repos();
@@ -3597,7 +3581,7 @@ pub async fn vcs_shelf_patch(
 pub async fn vcs_shelf_diff(host: &Host, window: &str, id: String) -> IdeResult<Vec<ide_vcs::shelf::ShelfDiffFile>> {
     let project = host.project(window)?;
     blocking(move || {
-        let shelf = shelf_dir(&project.root);
+        let shelf = project.local_changes.shelf_dir()?;
         let mut files = Vec::new();
         for selection in ide_vcs::shelf::selections(&shelf, &id, None)? {
             if let Some(backend) = shelved_working_copy(&project, &selection) {
@@ -3627,12 +3611,11 @@ pub async fn vcs_shelf_import(
 ) -> IdeResult<()> {
     let project = host.project(window)?;
     blocking(move || {
+        let shelf = project.local_changes.shelf_dir()?;
         if repo.is_none() && project.repos().is_empty() {
-            return ide_vcs::shelf::import_patch(&shelf_dir(&project.root), &name, &patch, None);
+            return ide_vcs::shelf::import_patch(&shelf, &name, &patch, None);
         }
-        project.with_repo_at(repo.as_deref(), |r| {
-            ide_vcs::shelf::import_patch(&shelf_dir(&project.root), &name, &patch, Some(r.root()))
-        })
+        project.with_repo_at(repo.as_deref(), |r| ide_vcs::shelf::import_patch(&shelf, &name, &patch, Some(r.root())))
     })
     .await
 }
@@ -3737,17 +3720,13 @@ pub async fn vcs_backend_changelist_move(host: &Host, window: &str, paths: Vec<P
 #[command(trust = always)]
 pub async fn vcs_changelists_load(host: &Host, window: &str) -> IdeResult<ChangelistState> {
     let project = host.project(window)?;
-    blocking(move || Ok(ide_vcs::changelists::load(&ide_core::project_dir::path(&project.root, "changelists.json"))))
-        .await
+    blocking(move || Ok(ide_vcs::changelists::load(&project.local_changes.changelists_file()?))).await
 }
 
-// Synchronous on purpose: the UI saves without waiting (debounced), and on the main thread
-// the saves land in order, so an older state can't overwrite a newer one.
 #[command(trust = trusted)]
-pub fn vcs_changelists_save(host: &Host, window: &str, changelists: ChangelistState) -> IdeResult<()> {
+pub async fn vcs_changelists_save(host: &Host, window: &str, changelists: ChangelistState) -> IdeResult<()> {
     let project = host.project(window)?;
-    keep_private(&project.root);
-    ide_vcs::changelists::save(&ide_core::project_dir::path(&project.root, "changelists.json"), &changelists)
+    blocking(move || ide_vcs::changelists::save(&project.local_changes.changelists_file()?, &changelists)).await
 }
 
 /// Create Patch › Save to file.

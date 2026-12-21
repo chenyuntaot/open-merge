@@ -80,7 +80,7 @@ The diff toolbar also has **Stage Change (git add hunk)** if you prefer the stag
 
 ### Changelists
 
-Changelists group local changes without touching Git. The default list is called **Changes**; new changes go to the active list. Changelists are saved per project in `.openidea/changelists.json`.
+Changelists group local changes without touching Git. The default list is called **Changes**. New changes go to the active list. Changelists are saved per project in the application's user data directory.
 
 - **New Changelist…**, **Edit Changelist…** (`F2` or `⇧F6` / `Shift+F6`), **Delete Changelist**, **Set Active Changelist**.
 - **Move to Another Changelist…** (`⇧⌘M` / `Alt+Shift+M`), or drag files between lists.
@@ -246,7 +246,7 @@ From the log you can **Edit Commit Message…**, **Fixup…**, **Squash Into…*
 - **Git › Uncommitted Changes › Show Stash** opens the stash list. Right-click a stash to apply, pop or drop it, use **Unstash As…** for options on that stash, or use **Clear Stashes…** to clear its repository's stashes.
 - Select a stash to view its changes, including any untracked files, in the adjacent files pane. Select one or more files to show their diffs, compare them with local files, or use **Apply Selected Changes** to restore only those changes and keep the stash.
 
-**Shelf** is managed by the IDE and stored as patches in `.openidea/shelf`:
+**Shelf** keeps patches for each project in the application's user data directory. Existing changelists and patches from a project's `.openidea/` directory are copied there the first time they are loaded. The original files stay in the project.
 
 - **Shelve Changes…** lets you pick files and a name; the changes are then reverted.
 - **Unshelve…** applies a shelf (or one file of it) with a three-way merge, into a changelist you choose.

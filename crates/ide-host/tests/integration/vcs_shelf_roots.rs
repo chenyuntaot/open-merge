@@ -2,11 +2,14 @@
 use crate::common;
 
 use ide_host::{Host, ops::vcs};
+use ide_vcs::{Repo, changelists, local_changes::LocalChangesStorage, shelf};
 use std::{path::Path, process::Command, time::Duration};
 
-fn git(root: &Path, args: &[&str]) {
-    let output = Command::new("git").current_dir(root).args(args).output().unwrap();
+fn git(root: &Path, args: &[&str]) -> String {
+    let output =
+        Command::new("git").current_dir(root).args(["-c", "commit.gpgsign=false"]).args(args).output().unwrap();
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    String::from_utf8(output.stdout).unwrap()
 }
 
 async fn open_project(base: &Path, root: &Path, repo_count: usize) -> Host {
@@ -21,6 +24,125 @@ async fn open_project(base: &Path, root: &Path, repo_count: usize) -> Host {
     }
     assert_eq!(project.repos().all().len(), repo_count);
     host
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn saving_changelists_keeps_the_worktree_clean() {
+    let temp = tempfile::tempdir().unwrap();
+    let base = dunce::canonicalize(temp.path()).unwrap();
+    let root = base.join("project");
+    std::fs::create_dir(&root).unwrap();
+    git(&root, &["init", "-b", "main"]);
+    git(&root, &["-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--allow-empty", "-m", "base"]);
+    let worktree = base.join("worktree");
+    git(&root, &["worktree", "add", "-b", "worktree", worktree.to_str().unwrap()]);
+    std::fs::write(root.join("untracked.txt"), "local\n").unwrap();
+    let status = || git(&root, &["status", "--porcelain", "--untracked-files=all"]);
+    let before = status();
+    let host = open_project(&base, &root, 1).await;
+    let mut state = vcs::vcs_changelists_load(&host, "main").await.unwrap();
+    state.lists[0].comment = "saved in OpenMerge".into();
+    vcs::vcs_changelists_save(&host, "main", state).await.unwrap();
+    assert_eq!(status(), before);
+    assert!(!root.join(".openidea").exists());
+    host.close_project("main");
+    drop(host);
+
+    let host = open_project(&base, &worktree, 1).await;
+    let state = vcs::vcs_changelists_load(&host, "main").await.unwrap();
+    assert!(state.lists[0].comment.is_empty());
+    assert!(!worktree.join(".openidea").exists());
+    host.close_project("main");
+    drop(host);
+
+    let host = open_project(&base, &root, 1).await;
+    let state = vcs::vcs_changelists_load(&host, "main").await.unwrap();
+    assert_eq!(state.lists[0].comment, "saved in OpenMerge");
+    assert!(!root.join(".openidea").exists());
+    host.close_project("main");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn importing_legacy_shelves_preserves_an_unfinished_rebase() {
+    let temp = tempfile::tempdir().unwrap();
+    let base = dunce::canonicalize(temp.path()).unwrap();
+    let root = base.join("project");
+    std::fs::create_dir(&root).unwrap();
+    git(&root, &["init", "-b", "main"]);
+    git(&root, &["config", "user.name", "Test"]);
+    git(&root, &["config", "user.email", "test@example.com"]);
+    for file in ["conflict.txt", "indexed.txt", "manual.txt"] {
+        std::fs::write(root.join(file), "base\n").unwrap();
+    }
+    git(&root, &["add", "."]);
+    git(&root, &["commit", "-m", "base"]);
+    git(&root, &["switch", "-c", "topic"]);
+    std::fs::write(root.join("conflict.txt"), "topic\n").unwrap();
+    git(&root, &["commit", "-am", "topic"]);
+    git(&root, &["switch", "main"]);
+    std::fs::write(root.join("conflict.txt"), "main\n").unwrap();
+    git(&root, &["commit", "-am", "main"]);
+
+    let legacy = root.join(".openidea");
+    let legacy_shelf = legacy.join("shelf");
+    let legacy_lists = legacy.join("changelists.json");
+    let mut state = ide_vcs::ChangelistState::initial();
+    state.lists[0].name = "Legacy changes".into();
+    changelists::save(&legacy_lists, &state).unwrap();
+    let ignored = legacy.join(".gitignore");
+    std::fs::write(&ignored, "/shelf/\n/changelists.json\n").unwrap();
+    let old_repo = Repo::discover(&root).unwrap().unwrap();
+    old_repo.set_execution_allowed(true);
+    old_repo.set_automatic_shelf(Some(legacy_shelf.clone()), Some(root.clone()));
+    std::fs::write(root.join("manual.txt"), "old manual shelf\n").unwrap();
+    let manual = old_repo.shelve(&legacy_shelf, "Legacy manual shelf", &[root.join("manual.txt")]).unwrap();
+    std::fs::write(root.join("indexed.txt"), "staged\n").unwrap();
+    git(&root, &["add", "indexed.txt"]);
+    std::fs::write(root.join("indexed.txt"), "unstaged\n").unwrap();
+    assert!(old_repo.rebase("topic").is_err());
+    assert_eq!(old_repo.operation().unwrap().as_deref(), Some("rebase"));
+    let original_lists = std::fs::read(&legacy_lists).unwrap();
+    let original_shelves = shelf::list(&legacy_shelf).unwrap();
+    assert_eq!(original_shelves.len(), 2);
+    assert!(original_shelves.iter().any(|entry| entry.name.starts_with("[Legacy changes]")));
+    let archive = std::fs::read_dir(&legacy_shelf)
+        .unwrap()
+        .map(Result::unwrap)
+        .find(|entry| entry.file_name().to_string_lossy().starts_with(".snapshot-"))
+        .unwrap()
+        .path();
+    let original_archive = std::fs::read(&archive).unwrap();
+
+    let host = open_project(&base, &root, 1).await;
+    assert_eq!(vcs::vcs_changelists_load(&host, "main").await.unwrap().lists[0].name, "Legacy changes");
+    assert_eq!(vcs::vcs_shelves(&host, "main").await.unwrap().len(), 2);
+    vcs::vcs_operation(
+        &host,
+        "main",
+        None,
+        ide_core::RequestId(1),
+        vcs::GitOperation::Abort { expected: Some("rebase".into()), expected_rebase: None },
+        ide_host::ops::Channel::new(|_| {}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(git(&root, &["show", ":indexed.txt"]), "staged\n");
+    assert_eq!(std::fs::read_to_string(root.join("indexed.txt")).unwrap(), "unstaged\n");
+    let shelves = vcs::vcs_shelves(&host, "main").await.unwrap();
+    assert_eq!(shelves.len(), 1);
+    assert_eq!(shelves[0].id, manual.id);
+    vcs::vcs_unshelve(&host, "main", manual.id, true, None).await.unwrap();
+    assert_eq!(std::fs::read_to_string(root.join("manual.txt")).unwrap(), "old manual shelf\n");
+    assert_eq!(std::fs::read(&legacy_lists).unwrap(), original_lists);
+    assert_eq!(std::fs::read(&archive).unwrap(), original_archive);
+    assert_eq!(std::fs::read_to_string(&ignored).unwrap(), "/shelf/\n/changelists.json\n");
+    assert_eq!(shelf::list(&legacy_shelf).unwrap().len(), 2);
+    host.close_project("main");
+    drop(host);
+
+    let host = open_project(&base, &root, 1).await;
+    assert!(vcs::vcs_shelves(&host, "main").await.unwrap().is_empty());
+    host.close_project("main");
 }
 
 async fn check_shelves(layout: &str) {
@@ -47,6 +169,7 @@ async fn check_shelves(layout: &str) {
     }
     let host = open_project(&base, &project_root, roots.len()).await;
     let project = host.project("main").unwrap();
+    let shelf_dir = LocalChangesStorage::new(&host.data_dir, &project_root).shelf_dir().unwrap();
     let primary = project.repos().primary().unwrap().root().to_path_buf();
     if roots.len() == 2 {
         assert!(
@@ -75,7 +198,7 @@ async fn check_shelves(layout: &str) {
             assert_eq!(diff.after.as_deref(), Some(format!("shelved {i}\n").as_str()));
             assert_eq!(std::fs::read_to_string(root.join("src/same.txt")).unwrap(), format!("base {i}\n"));
         }
-        let saved = ide_core::project_dir::path(&project_root, "shelf").join(&entry.id).join("shelf.json");
+        let saved = shelf_dir.join(&entry.id).join("shelf.json");
         let original = std::fs::read(&saved).unwrap();
         std::fs::remove_file(&saved).unwrap();
         assert!(vcs::vcs_unshelve(&host, "main", entry.id.clone(), true, None).await.is_err());
@@ -123,7 +246,7 @@ async fn check_shelves(layout: &str) {
         assert_eq!(imported.repo, entry.repo);
         vcs::vcs_shelf_delete(&host, "main", imported.id, None).await.unwrap();
         if root != &primary {
-            let info = ide_core::project_dir::path(&project_root, "shelf").join(&entry.id).join("shelf.json");
+            let info = shelf_dir.join(&entry.id).join("shelf.json");
             let original = std::fs::read(&info).unwrap();
             let mut metadata: serde_json::Value = serde_json::from_slice(&original).unwrap();
             metadata["repo"] = serde_json::json!(base.join("missing-repository"));
@@ -137,7 +260,7 @@ async fn check_shelves(layout: &str) {
         assert_eq!(std::fs::read_to_string(root.join("src/same.txt")).unwrap(), format!("shelved {i}\n"));
         // Old shelves were always made in the primary repository; missing ownership keeps that meaning.
         if root == &primary {
-            let info = ide_core::project_dir::path(&project_root, "shelf").join(&entry.id).join("shelf.json");
+            let info = shelf_dir.join(&entry.id).join("shelf.json");
             let mut metadata: serde_json::Value = serde_json::from_slice(&std::fs::read(&info).unwrap()).unwrap();
             metadata.as_object_mut().unwrap().remove("repo");
             std::fs::write(info, serde_json::to_vec(&metadata).unwrap()).unwrap();
@@ -168,6 +291,7 @@ async fn check_shelves(layout: &str) {
         assert_eq!(pending.files.len(), 1);
         assert_eq!(pending.files[0].path, qualified(&roots[0]));
     }
+    assert!(!project_root.join(".openidea").exists());
     host.close_project("main");
 }
 
@@ -219,6 +343,9 @@ async fn automatic_shelf_batch_restores_repositories_independently() {
     std::fs::write(paused.join("src/same.txt"), "saved in B\n").unwrap();
 
     let host = open_project(&base, &project_root, 2).await;
+    let mut state = vcs::vcs_changelists_load(&host, "main").await.unwrap();
+    state.lists[0].name = "Project changes".into();
+    vcs::vcs_changelists_save(&host, "main", state).await.unwrap();
     let batch = uuid::Uuid::new_v4().to_string();
     let merge = |repo| vcs::vcs_merge(&host, "main", Some(repo), "topic".into(), Some(batch.clone()), true);
     assert_eq!(merge(clean.clone()).await.unwrap(), ide_vcs::MergeOutcome::Done);
@@ -228,6 +355,7 @@ async fn automatic_shelf_batch_restores_repositories_independently() {
     let shelves = vcs::vcs_shelves(&host, "main").await.unwrap();
     assert_eq!(shelves.len(), 1);
     let shelf = &shelves[0];
+    assert!(shelf.name.starts_with("[Project changes]"));
     assert_eq!(shelf.repo.as_deref(), Some(project_root.as_path()));
     assert_eq!(shelf.files.len(), 3);
     let diffs = vcs::vcs_shelf_diff(&host, "main", shelf.id.clone()).await.unwrap();
@@ -267,5 +395,6 @@ async fn automatic_shelf_batch_restores_repositories_independently() {
     .unwrap();
     assert_eq!(std::fs::read_to_string(paused.join("src/same.txt")).unwrap(), "saved in B\n");
     assert!(vcs::vcs_shelves(&host, "main").await.unwrap().is_empty());
+    assert!(!project_root.join(".openidea").exists());
     host.close_project("main");
 }

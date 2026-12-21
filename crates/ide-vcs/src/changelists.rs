@@ -1,9 +1,9 @@
-//! Change lists (IDE-side grouping of local changes), persisted per project in
-//! `.openidea/changelists.json` like IDEA's `workspace.xml`. Which list a file belongs
+//! Change lists (IDE-side grouping of local changes). Which list a file belongs
 //! to is decided by the UI; this module only loads and saves the state.
 
 use crate::{Changelist, ChangelistState};
 use ide_core::IdeResult;
+use std::io::Write;
 use std::path::Path;
 
 pub const DEFAULT_ID: &str = "default";
@@ -62,14 +62,13 @@ fn decode(bytes: &[u8]) -> serde_json::Result<ChangelistState> {
 }
 
 pub fn save(file: &Path, state: &ChangelistState) -> IdeResult<()> {
-    if let Some(dir) = file.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
+    let dir = file.parent().filter(|dir| !dir.as_os_str().is_empty()).unwrap_or_else(|| Path::new("."));
+    std::fs::create_dir_all(dir)?;
     let state = state.clone().normalized();
-    let json = serde_json::to_vec_pretty(&state).map_err(|e| ide_core::IdeError::internal(e.to_string()))?;
-    let tmp = file.with_extension("json.tmp");
-    std::fs::write(&tmp, json)?;
-    std::fs::rename(&tmp, file)?;
+    let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
+    serde_json::to_writer_pretty(&mut tmp, &state).map_err(|e| ide_core::IdeError::internal(e.to_string()))?;
+    tmp.flush()?;
+    tmp.persist(file).map_err(|error| error.error)?;
     Ok(())
 }
 

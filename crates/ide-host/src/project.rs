@@ -2,6 +2,7 @@
 //! watchers and the per-project services, opened by [`crate::Host::open_project`].
 
 use crate::Host;
+pub(crate) use ide_core::project_dir::key as project_key;
 use ide_core::workflow_settings::VcsMappings;
 use ide_core::{CancellationToken, IdeError, IdeEvent, IdeResult, LanguageId, SharedSink};
 use ide_index::ProjectIndex;
@@ -9,6 +10,7 @@ use ide_language::{FileTypes, LanguageRegistry, SyntaxCache};
 use ide_lsp::LspManager;
 use ide_syntax::StructureService;
 use ide_text::{AppliedChange, ByteEdit};
+use ide_vcs::local_changes::LocalChangesStorage;
 use ide_vcs::{Backend, BackendProvider, FileStatus, Repo, Repos};
 use ide_vfs::Watcher;
 use ide_workspace::documents::DocumentObserver;
@@ -85,6 +87,7 @@ pub struct Project {
     pub lsp: Arc<LspManager>,
     /// Git repositories: the one containing the project root and those nested below it.
     pub repos: Arc<RwLock<Repos>>,
+    pub(crate) local_changes: Arc<LocalChangesStorage>,
     /// Working copies of the other version control systems ([`Host::with_vcs_provider`]) holding
     /// the project root or a content root. Found in a trusted project only: answering may run
     /// the system's client, and a `P4CONFIG` can name a program as its server.
@@ -571,12 +574,14 @@ impl Host {
                         ),
                     );
                     ide_lsp::jdtls::configure_project_structure(cfg, root, server_root, &effective.project_structure);
-                    let bundles: Vec<PathBuf> = ide_tools::managed_bundle(&data_dir, "java-debug")
+                    let mut bundles: Vec<PathBuf> = ide_tools::managed_bundle(&data_dir, "java-debug")
                         .into_iter()
                         .chain(ide_sdk::java::usages_bundle(&data_dir))
                         .chain(ide_sdk::java::jvm_inspect_bundle(&data_dir))
-                        .chain(ide_sdk::java::kotlin_bridge_bundle(&data_dir))
                         .collect();
+                    if cfg!(feature = "kotlin-editor-bridge") {
+                        bundles.extend(ide_sdk::java::kotlin_bridge_bundle(&data_dir));
+                    }
                     let min_java = ide_sdk::java::jdtls_min_java(cfg);
                     let jdks = ide_sdk::java::jdtls_jdks(min_java, &data_dir);
                     let lombok = ide_sdk::lombok::lombok_agent(
@@ -771,16 +776,19 @@ impl Host {
         let unity_pipeline = UnityPipeline::new(root.clone(), sink.clone(), trusted.clone(), closed.clone());
         documents.add_observer(Arc::new(UnityObserver { editor: unity_editor.clone(), settings: settings.clone() }));
 
-        let kotlin_bridge = crate::kotlin_bridge::KotlinBridge::new(
-            root.clone(),
-            build_cache.clone(),
-            &self.local_data_dir,
-            settings.clone(),
-            lsp.clone(),
-            sink.clone(),
-            trusted.clone(),
-        );
-        documents.add_observer(kotlin_bridge.clone());
+        let kotlin_bridge = cfg!(feature = "kotlin-editor-bridge").then(|| {
+            let bridge = crate::kotlin_bridge::KotlinBridge::new(
+                root.clone(),
+                build_cache.clone(),
+                &self.local_data_dir,
+                settings.clone(),
+                lsp.clone(),
+                sink.clone(),
+                trusted.clone(),
+            );
+            documents.add_observer(bridge.clone());
+            bridge
+        });
         let phpstan = crate::phpstan::Phpstan::new(
             root.clone(),
             self.config_dir.clone(),
@@ -891,7 +899,9 @@ impl Host {
                     let (ignored, ignored_gone) = ignored_changes(batch);
                     index.ignore_rules_changed(&batch.ignore_rules);
                     index.update(&[&changed[..], &ignored].concat(), &[&batch.removed[..], &ignored_gone].concat());
-                    kotlin_bridge.files_changed(changed.iter().chain(&batch.removed));
+                    if let Some(bridge) = &kotlin_bridge {
+                        bridge.files_changed(changed.iter().chain(&batch.removed));
+                    }
                     phpstan.files_removed(batch.removed.iter());
                     swiftlint.files_removed(batch.removed.iter());
                     lsp.project_files_changed(batch.created.iter().chain(&batch.removed));
@@ -1192,7 +1202,7 @@ impl Host {
                     &documents,
                     &history,
                     &lsp,
-                    Some(&kotlin_bridge),
+                    kotlin_bridge.as_ref(),
                     Some(&phpstan),
                     &repos,
                 )?;
@@ -1268,6 +1278,7 @@ impl Host {
                 root.clone(),
                 flutter_tool(&root, &settings, "flutter"),
             ),
+            local_changes: Arc::new(LocalChangesStorage::new(&self.data_dir, &root)),
             root,
             sink,
             views,
@@ -1307,7 +1318,7 @@ impl Host {
             http_globals: Arc::default(),
             agents,
             notebooks,
-            kotlin_bridge: Some(kotlin_bridge),
+            kotlin_bridge,
             phpstan: Some(phpstan),
             swiftlint: Some(swiftlint),
             tsc_watch: Some(tsc_watch),
@@ -1801,6 +1812,7 @@ impl Host {
             index,
             lsp,
             repos: Arc::default(),
+            local_changes: Arc::new(LocalChangesStorage::new(&self.data_dir, &dir)),
             backends: Arc::default(),
             vcs_providers: Arc::new([]),
             backend_scan: Arc::default(),
@@ -2566,10 +2578,10 @@ impl Project {
         let settings = self.settings.effective();
         repo.set_ignored_names(settings.ignored_names());
         repo.set_cli_status(settings.vcs.git.cli_status);
-        repo.set_automatic_shelf(
-            (settings.vcs.git.save_changes_policy == ide_core::workflow_settings::GitSaveChangesPolicy::Shelve)
-                .then(|| ide_core::project_dir::path(&self.root, "shelf")),
-            (!settings.vcs.git.staging_area).then(|| self.root.clone()),
+        repo.set_local_changes_storage(
+            self.local_changes.clone(),
+            settings.vcs.git.save_changes_policy == ide_core::workflow_settings::GitSaveChangesPolicy::Shelve,
+            !settings.vcs.git.staging_area,
         );
         f(repo)
     }
@@ -4023,17 +4035,6 @@ fn scope_java_workspace(cfg: &mut ide_language::LanguageServerConfig, window_roo
         data.push_str("-window-");
         data.push_str(&project_key(window_root));
     }
-}
-
-pub(crate) fn project_key(root: &Path) -> String {
-    // Stable FNV-1a directory name per project for caches.
-    let s = root.to_string_lossy();
-    let mut h: u64 = 0xcbf29ce484222325;
-    for b in s.as_bytes() {
-        h ^= *b as u64;
-        h = h.wrapping_mul(0x100000001b3);
-    }
-    format!("{h:016x}")
 }
 
 /// The environment values of agent files in [`crate::agent_secrets::AgentSecrets`]; the

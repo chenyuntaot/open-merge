@@ -1055,6 +1055,7 @@ mod external_diff;
 mod history;
 mod ignore;
 mod index_writes;
+pub mod local_changes;
 mod log_index;
 mod manage;
 mod metadata_watch;
@@ -1216,7 +1217,7 @@ pub struct Repo {
     cli_status: std::sync::atomic::AtomicBool,
     /// Set once the worktree or its git directory is no longer valid so callers stop retrying it.
     stale: std::sync::atomic::AtomicBool,
-    automatic_shelf: std::sync::RwLock<Option<shelf::AutomaticShelf>>,
+    shelf_settings: std::sync::RwLock<shelf::ShelfSettings>,
     log_index: std::sync::Mutex<log_index::LogIndex>,
     ref_decorations: std::sync::Mutex<ref_decorations::RefDecorations>,
     log_signatures: std::sync::Mutex<history::LogSignatureCache>,
@@ -1231,10 +1232,31 @@ pub struct Repo {
 }
 
 impl Repo {
-    /// Uses the project's Shelf for automatic preservation when configured by the host.
+    /// Uses an explicit Shelf directory for automatic preservation.
     pub fn set_automatic_shelf(&self, directory: Option<PathBuf>, changelist_root: Option<PathBuf>) {
-        *self.automatic_shelf.write().unwrap_or_else(|poison| poison.into_inner()) =
-            directory.map(|directory| shelf::AutomaticShelf { directory, changelist_root });
+        let settings = directory.map_or(shelf::ShelfSettings::Disabled, |directory| {
+            let changelists = changelist_root.map(|root| shelf::ShelfChangelists {
+                file: ide_core::project_dir::path(&root, "changelists.json"),
+                root,
+            });
+            shelf::ShelfSettings::Directory(shelf::AutomaticShelf { directory, changelists })
+        });
+        *self.shelf_settings.write().unwrap_or_else(|poison| poison.into_inner()) = settings;
+    }
+
+    /// Shares user data storage across manual shelving, automatic preservation and restoration.
+    pub fn set_local_changes_storage(
+        &self,
+        storage: std::sync::Arc<local_changes::LocalChangesStorage>,
+        automatic_shelf: bool,
+        split_changelists: bool,
+    ) {
+        *self.shelf_settings.write().unwrap_or_else(|poison| poison.into_inner()) =
+            shelf::ShelfSettings::Project { storage, automatic_shelf, split_changelists };
+    }
+
+    fn shelf_settings(&self) -> shelf::ShelfSettings {
+        self.shelf_settings.read().unwrap_or_else(|poison| poison.into_inner()).clone()
     }
 
     /// Restores this batch's pending Shelf after its repository commands have returned.

@@ -4,7 +4,7 @@
 //! continued, skipped, aborted or concluded by a commit.
 
 use crate::cli::{self, run};
-use crate::shelf::SavedShelves;
+use crate::shelf::{SavedShelves, ShelfSettings};
 use crate::write::{drop_restored_stash, selected_stash_index, unmerged_paths};
 use crate::{Repo, Stash};
 use ide_core::{IdeError, IdeResult};
@@ -57,10 +57,14 @@ fn save_locked(r: &Repo, message: &str) -> IdeResult<Option<Saved>> {
     }
     let saved = Saved::Stash(stash);
     write_marker(r, &saved)?;
-    let options = r.automatic_shelf.read().unwrap_or_else(|poison| poison.into_inner()).clone();
-    let (Some(options), Saved::Stash(stash)) = (options, &saved) else { return Ok(Some(saved)) };
-    let shelves = match crate::shelf::capture_stash(r, options, message, stash) {
-        Ok(shelves) => Saved::Shelves(shelves),
+    let Saved::Stash(stash) = &saved else { unreachable!() };
+    let captured = r
+        .shelf_settings()
+        .automatic_shelf()
+        .and_then(|options| options.map(|options| crate::shelf::capture_stash(r, options, message, stash)).transpose());
+    let shelves = match captured {
+        Ok(Some(shelves)) => Saved::Shelves(shelves),
+        Ok(None) => return Ok(Some(saved)),
         Err(error) => return Err(rolled_back(error, restore_entry(r, saved, false))),
     };
     if let Err(error) = write_marker(r, &shelves) {
@@ -527,10 +531,17 @@ fn restore_saved(r: &Repo, batch: Option<&str>) -> IdeResult<()> {
             stash.map(Saved::Stash)
         }
     };
-    let Some(saved) = saved else {
+    let Some(mut saved) = saved else {
         std::fs::remove_file(marker)?;
         return Ok(());
     };
+    if let ShelfSettings::Project { storage, .. } = r.shelf_settings() {
+        match &mut saved {
+            Saved::Shelf { directory, .. } => storage.relocate_legacy_shelf(directory)?,
+            Saved::Shelves(shelves) => storage.relocate_legacy_shelf(&mut shelves.directory)?,
+            Saved::Stash(_) => {}
+        }
+    }
     let message = match &saved {
         Saved::Stash(_) => "local changes were restored with conflicts; resolve them (a copy stays in the stash)",
         Saved::Shelf { .. } | Saved::Shelves(_) => {

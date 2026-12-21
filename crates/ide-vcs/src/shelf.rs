@@ -3,12 +3,14 @@
 //! `<shelf>/<id>/shelf.json` with its name, date and files.
 
 use crate::cli::{run, run_env, run_paths};
+use crate::local_changes::LocalChangesStorage;
 use crate::{ApplyOutcome, ChangeKind, ChangedFile, Repo, ShelvedChangeList, Stash};
 use ide_core::{IdeError, IdeResult};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 const PATCH: &str = "shelved.patch";
 const INFO: &str = "shelf.json";
@@ -48,10 +50,46 @@ pub(crate) fn is_active_batch(id: &str) -> bool {
     SHELF_BATCH.with(|slot| slot.borrow().as_ref().is_some_and(|batch| batch.id == id))
 }
 
+#[derive(Clone, Default)]
+pub(crate) enum ShelfSettings {
+    #[default]
+    Disabled,
+    Directory(AutomaticShelf),
+    Project {
+        storage: Arc<LocalChangesStorage>,
+        automatic_shelf: bool,
+        split_changelists: bool,
+    },
+}
+
+impl ShelfSettings {
+    pub(crate) fn automatic_shelf(self) -> IdeResult<Option<AutomaticShelf>> {
+        match self {
+            Self::Directory(shelf) => Ok(Some(shelf)),
+            Self::Project { storage, automatic_shelf: true, split_changelists } => {
+                let directory = storage.shelf_dir()?;
+                let changelists = if split_changelists {
+                    Some(ShelfChangelists { root: storage.root().into(), file: storage.changelists_file()? })
+                } else {
+                    None
+                };
+                Ok(Some(AutomaticShelf { directory, changelists }))
+            }
+            _ => Ok(None),
+        }
+    }
+}
+
 #[derive(Clone)]
 pub(crate) struct AutomaticShelf {
     pub directory: PathBuf,
-    pub changelist_root: Option<PathBuf>,
+    pub changelists: Option<ShelfChangelists>,
+}
+
+#[derive(Clone)]
+pub(crate) struct ShelfChangelists {
+    pub root: PathBuf,
+    pub file: PathBuf,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -610,7 +648,7 @@ pub(crate) fn capture_stash(r: &Repo, options: AutomaticShelf, name: &str, stash
     let prefix = batch.as_ref().map(|batch| repository_prefix(r.root(), &batch.base)).transpose()?.unwrap_or_default();
     let working = crate::patch::shelf_tree_patch_with_prefix(r, base, &stash.id, &prefix)?;
     let staged = crate::patch::shelf_tree_patch_with_prefix(r, base, &format!("{}^2", stash.id), &prefix)?;
-    let groups = shelf_groups(r, base, stash, options.changelist_root.as_deref(), &working, &staged, &prefix)?;
+    let groups = shelf_groups(r, base, stash, options.changelists.as_ref(), &working, &staged, &prefix)?;
     if groups.is_empty() {
         return Err(IdeError::invalid("Could not identify the stash containing the saved local changes"));
     }
@@ -672,13 +710,14 @@ fn shelf_groups(
     r: &Repo,
     base: &str,
     stash: &Stash,
-    root: Option<&Path>,
+    changelists: Option<&ShelfChangelists>,
     working: &str,
     staged: &str,
     prefix: &str,
 ) -> IdeResult<ShelfGroups> {
     let mut groups = ShelfGroups::new();
-    let state = root.map(|path| crate::changelists::load(&ide_core::project_dir::path(path, "changelists.json")));
+    let root = changelists.map(|lists| lists.root.as_path());
+    let state = changelists.map(|lists| crate::changelists::load(&lists.file));
     let mut renamed = HashMap::new();
     if root.is_some() {
         for tree in [format!("{}^2", stash.id), stash.id.clone()] {
