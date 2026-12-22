@@ -1,4 +1,4 @@
-import { expect, stubDesktop, test } from "./fixtures";
+import { addLegacySettingsPages, expect, stubDesktop, test } from "./fixtures";
 
 test.use({ hasTouch: true, isMobile: true, viewport: { width: 402, height: 874 } });
 
@@ -106,6 +106,7 @@ test("phone Coding Agents opens one agent at a time and preserves the search on 
 test("narrow phone settings pages fit without panning the form sideways", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 667 });
   await page.goto("/");
+  await addLegacySettingsPages(page, "languages.servers", "build.deployment", "build.toolchains");
   await page.getByRole("button", { name: "Settings", exact: true }).tap();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("treeitem", { name: "Appearance", exact: true }).tap();
@@ -137,6 +138,7 @@ test("narrow phone settings pages fit without panning the form sideways", async 
 test("Language Servers uses the full phone width for the list and the selected language", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 667 });
   await page.goto("/");
+  await addLegacySettingsPages(page, "languages.servers");
   await page.getByRole("button", { name: "Settings", exact: true }).tap();
   const dialog = page.getByRole("dialog");
   const search = dialog.getByRole("textbox", { name: "Search settings" });

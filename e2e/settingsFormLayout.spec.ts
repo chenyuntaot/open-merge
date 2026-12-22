@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, test } from "./fixtures";
+import { addLegacySettingsPages, expect, test } from "./fixtures";
 
 async function selectPage(page: Page, id: string) {
   await page.evaluate(async (id) => {
@@ -89,6 +89,15 @@ test("indented rows lay out their own columns and font metrics stay on one row",
 });
 
 test("toolchain, encoding and Subversion settings align field frames across sections", async ({ workbench: page }) => {
+  await addLegacySettingsPages(
+    page,
+    "languages.go",
+    "languages.java",
+    "languages.rust",
+    "languages.node",
+    "languages.php",
+    "build.maven",
+  );
   await page.keyboard.press("Meta+,");
   const body = page.getByRole("dialog", { name: "Settings", exact: true }).locator("[class*='pageBody']");
   for (const [id, title, count] of [

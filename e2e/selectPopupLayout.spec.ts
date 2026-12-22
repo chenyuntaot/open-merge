@@ -1,4 +1,4 @@
-import { expect, test } from "./fixtures";
+import { addLegacySettingsPages, expect, test } from "./fixtures";
 
 test("a shorter wide-glyph label fits an aligned large Select", async ({ workbench: page }) => {
   const wide = "项目分支命名测试环境切换示例";
@@ -45,8 +45,9 @@ for (const [id, key, name] of [
   ["languages.node", "languages.node.interpreter", "Node interpreter"],
   ["languages.java", "languages.java.jdk", "Project JDK"],
   ["languages.php", "languages.php.interpreter", "PHP interpreter"],
-]) {
+] as const) {
   test(`${name} dropdown keeps long custom paths inside the viewport`, async ({ workbench: page }) => {
+    await addLegacySettingsPages(page, id);
     await page.keyboard.press("Meta+,");
     await expect(page.getByRole("dialog", { name: "Settings", exact: true })).toBeVisible();
     const value = "/project/" + "long-path/".repeat(30) + "runtime";

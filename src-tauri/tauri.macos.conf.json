@@ -2,7 +2,8 @@
   "bundle": {
     "macOS": {
       "files": {
-        "Resources/bin/openidea": "./cli/openidea"
+        "Resources/bin/openmerge": "./cli/openmerge",
+        "Resources/bin/openidea": "./cli/openmerge"
       }
     },
     "fileAssociations": [

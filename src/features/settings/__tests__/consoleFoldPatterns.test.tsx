@@ -25,6 +25,8 @@ import { useProject } from "@/platform/project";
 import { DEFAULT_SETTINGS, setAt } from "../model/schema";
 import { useSettingsDialog } from "../model/staging";
 import { SettingsDialog } from "../dialog/SettingsDialog";
+import { EXECUTION_PAGES } from "../pages/execution";
+import { registerPageSpecs } from "../pages/registry";
 import { activate } from "..";
 
 let current: Settings;
@@ -39,7 +41,12 @@ beforeEach(() => {
   settingsGet.mockReset().mockImplementation(async () => current);
   settingsGetGlobal.mockReset().mockImplementation(async () => current);
   useProject.setState({ settings: current, project: null });
-  dispose = activate();
+  const deactivate = activate();
+  const disposeConsole = registerPageSpecs([EXECUTION_PAGES.find((page) => page.id === "build.console")!]);
+  dispose = () => {
+    disposeConsole();
+    deactivate();
+  };
 });
 
 afterEach(() => {

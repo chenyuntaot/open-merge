@@ -1,4 +1,4 @@
-import { expect, test } from "./fixtures";
+import { addLegacySettingsPages, expect, test } from "./fixtures";
 
 test("External Tools pairs metadata and separates command fields from advanced options", async ({
   workbench: page,
@@ -56,6 +56,7 @@ test("External Tools pairs metadata and separates command fields from advanced o
 
 for (const kind of ["external", "ssh", "target"] as const) {
   test(`${kind} settings keep long names and details inside their selection row`, async ({ workbench: page }) => {
+    if (kind === "target") await addLegacySettingsPages(page, "build.runTargets");
     await page.keyboard.press("Meta+,");
     await expect(page.getByRole("dialog", { name: "Settings", exact: true })).toBeVisible();
     await page.evaluate(async (kind) => {

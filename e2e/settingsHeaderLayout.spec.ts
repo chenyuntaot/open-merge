@@ -1,8 +1,9 @@
-import { expect, test } from "./fixtures";
+import { addLegacySettingsPages, expect, test } from "./fixtures";
 
 test("keeps the current settings page name readable when the path is wider than the pane", async ({
   workbench: page,
 }) => {
+  await addLegacySettingsPages(page, "build.maven");
   await page.keyboard.press("Meta+,");
   const settings = page.getByRole("dialog", { name: "Settings", exact: true });
   const search = settings.getByRole("textbox", { name: "Search settings" });
@@ -34,6 +35,7 @@ test("keeps the current settings page name readable when the path is wider than 
 });
 
 test("dirty settings keep scope labels and navigation inside the page header", async ({ workbench: page }) => {
+  await addLegacySettingsPages(page, "languages.node");
   await page.keyboard.press("Meta+,");
   await expect(page.getByRole("dialog", { name: "Settings", exact: true })).toBeVisible();
   await page.evaluate(async () => {

@@ -4,7 +4,7 @@ import type { PageSpec, SectionSpec } from "./spec";
 const UpdateVersionRow = lazyPage("general.updates", () => import("./UpdatesBody").then((m) => m.UpdateVersionRow));
 const UpdateCheckRow = lazyPage("general.updates", () => import("./UpdatesBody").then((m) => m.UpdateCheckRow));
 
-/** OpenIDEA's own updates; only in builds with an update endpoint. */
+/** OpenMerge's own updates; only in builds with an update endpoint. */
 const IDE_UPDATES: SectionSpec = {
   options: [
     {
@@ -54,39 +54,10 @@ const IDE_UPDATES: SectionSpec = {
   ],
 };
 
-/** The language servers and debuggers the IDE installed (`toolDownloads`, host settings). */
-const LANGUAGE_SERVER_UPDATES: SectionSpec = {
-  title: "Language Servers",
-  options: [
-    {
-      kind: "toggle",
-      key: "toolDownloads.autoCheckUpdates",
-      label: "Check for language server updates",
-      hint: "Once a day, for the language servers and debuggers OpenIDEA installed. Each new version is announced once.",
-      children: [
-        {
-          kind: "toggle",
-          key: "toolDownloads.autoDownloadUpdates",
-          label: "Download updates automatically",
-          hint: "OpenIDEA downloads release archives and installs them at the next startup. Update npm packages manually.",
-        },
-      ],
-    },
-  ],
+export const UPDATES_PAGE: PageSpec = {
+  id: "general.updates",
+  title: "Updates",
+  order: 3,
+  keywords: ["update", "automatic", "upgrade", "version", "GitHub", "CNB", "channel", "nightly", "stable"],
+  sections: [IDE_UPDATES],
 };
-
-const IDE_KEYWORDS = ["upgrade", "version", "GitHub", "CNB", "channel", "nightly", "stable"];
-const LANGUAGE_SERVER_KEYWORDS = ["language server", "LSP", "debugger", "download"];
-
-/** System Settings › Updates; without OpenIDEA's own updates (`ide` false) only the language servers' section. */
-export function updatesPage(ide: boolean): PageSpec {
-  return {
-    id: "general.updates",
-    title: "Updates",
-    order: 3,
-    keywords: ["update", "automatic", ...(ide ? IDE_KEYWORDS : []), ...LANGUAGE_SERVER_KEYWORDS],
-    sections: ide ? [IDE_UPDATES, LANGUAGE_SERVER_UPDATES] : [LANGUAGE_SERVER_UPDATES],
-  };
-}
-
-export const UPDATES_PAGE: PageSpec = updatesPage(true);

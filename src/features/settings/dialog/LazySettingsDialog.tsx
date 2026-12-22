@@ -19,7 +19,7 @@ export async function loadBuiltinPages(opts: { pageId?: string; updates?: boolea
   const mod = await (registry ??= import("../pages/registry"));
   const dispose = await (pages ??= Promise.resolve(mod.registerBuiltinPages({ updates: opts.updates })));
   const target = opts.pageId ? splitPageTarget(opts.pageId).pageId : DEFAULT_PAGE;
-  const preload = mod.preloadBuiltinPage(target);
+  const preload = mod.preloadRegisteredBuiltinPage(target);
   if (preload) await preload;
   return dispose;
 }

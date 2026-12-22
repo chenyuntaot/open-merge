@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { pageLabels } from "../pages/registry";
 import { validateRunTargets } from "@/platform/remoteSettings";
-import { parentPath, splitList } from "../pages/runTargets";
+import { parentPath, RUN_TARGET_PAGES, splitList } from "../pages/runTargets";
+import { specLabels } from "../pages/spec";
 
 describe("Run Targets page", () => {
-  it("is found by its fields", () => {
-    expect(pageLabels("build.runTargets")).toEqual(
+  it("describes its fields in the page spec", () => {
+    const labels = specLabels(RUN_TARGET_PAGES[0]!);
+    expect(labels).toEqual(
       expect.arrayContaining([
         "SSH configuration",
         "Project folder on target",
@@ -13,9 +14,7 @@ describe("Run Targets page", () => {
         "PHP interpreter",
       ]),
     );
-    expect(pageLabels("build.runTargets")).toEqual(
-      expect.arrayContaining(["Docker connection", "Image", "Service", "Published ports"]),
-    );
+    expect(labels).toEqual(expect.arrayContaining(["Docker connection", "Image", "Service", "Published ports"]));
   });
 
   it("reads SSH targets saved before container ones existed, and container fields", () => {

@@ -5,10 +5,10 @@
  * barrier before welcome can restore a remembered project.
  *
  * OpenMerge starts the Git client and the shell it needs: the editor (for files,
- * diffs and conflicts), search, the terminal, TODO text checks, and SSH remote
- * development. Language servers, run/debug, agents, GitHub, plugins and the other
- * IDE tools stay in the tree and are not started. Their `activate` functions are
- * unchanged.
+ * diffs and conflicts), search, the terminal, TODO text checks, SSH remote
+ * development, and GitHub account settings. Language servers, run/debug, agents,
+ * GitHub tool windows, plugins and the other IDE tools stay in the tree and are
+ * not started. Their `activate` functions are unchanged.
  */
 import { activate as projectTrust } from "./project-trust";
 import { activate as editor } from "@/editor/core";
@@ -16,6 +16,7 @@ import { activate as welcome } from "./welcome";
 import { activate as projectTree } from "./project-tree";
 import { activate as search } from "./search";
 import { activate as vcs } from "./vcs";
+import { activateSettingsPages as githubSettings } from "./github/settingsPages";
 import { activate as terminal } from "./terminal";
 import { activate as todo } from "./todo";
 import { activateSettingsPages as todoSettings } from "./todo/settingsPages";
@@ -34,6 +35,7 @@ const features: Array<[string, Activate]> = [
   ["project-tree", projectTree],
   ["search", search],
   ["vcs", vcs],
+  ["github.settings", githubSettings],
   ["terminal", terminal],
   ["todo", todo],
   ["todo.settings", todoSettings],
@@ -66,6 +68,7 @@ const PHONE_STARTUP = new Set([
   "welcome",
   "search",
   "vcs",
+  "github.settings",
   "settings",
   "todo.settings",
 ]);

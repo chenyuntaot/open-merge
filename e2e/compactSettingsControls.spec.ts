@@ -1,4 +1,4 @@
-import { expect, test } from "./fixtures";
+import { addLegacySettingsPages, expect, test } from "./fixtures";
 
 for (const [id, selector] of [
   ["general", "[class*='radios'] label"],
@@ -43,6 +43,7 @@ for (const [id, selector] of [
   ["build.console", "[class*='inlineRow'] > label"],
 ] as const) {
   test(`${id} keeps a readable width for inline text`, async ({ workbench: page }) => {
+    if (id === "build.console") await addLegacySettingsPages(page, id);
     await page.keyboard.press("Meta+,");
     await expect(page.getByRole("dialog", { name: "Settings", exact: true })).toBeVisible();
     await page.evaluate(async (id) => {

@@ -1,4 +1,4 @@
-import { expect, stubDesktop, test } from "./fixtures";
+import { addLegacySettingsPages, expect, stubDesktop, test } from "./fixtures";
 
 test("System Settings groups file controls before caches and keeps the idle timeout unit beside its field", async ({
   workbench: page,
@@ -55,6 +55,7 @@ test("System Settings groups file controls before caches and keeps the idle time
 });
 
 test("Add Python Interpreter keeps environment labels and fields inside their rows", async ({ workbench: page }) => {
+  await addLegacySettingsPages(page, "python", "python.interpreter");
   await page.keyboard.press("Meta+,");
   const settings = page.getByRole("dialog", { name: "Settings", exact: true });
   await settings.getByRole("textbox", { name: "Search settings" }).fill("Python Interpreter");
@@ -253,6 +254,7 @@ test("editor appearance groups related controls and keeps whitespace options edi
 });
 
 test("Language Servers page installs a tool with progress (in-memory installer)", async ({ workbench: page }) => {
+  await addLegacySettingsPages(page, "languages.servers");
   await page.keyboard.press("Meta+,");
   const dialog = page.getByRole("dialog", { name: "Settings" });
   // The page tree is virtualized; search brings the page into view.
@@ -276,6 +278,7 @@ test("Language Servers page installs a tool with progress (in-memory installer)"
 });
 
 test("Language Servers list can be resized by pointer and keyboard", async ({ workbench: page }) => {
+  await addLegacySettingsPages(page, "languages.servers");
   await page.setViewportSize({ width: 1120, height: 760 });
   await page.keyboard.press("Meta+,");
   const dialog = page.getByRole("dialog", { name: "Settings" });
@@ -298,6 +301,7 @@ test("Language Servers list can be resized by pointer and keyboard", async ({ wo
 });
 
 test("Vue Language Server accepts a manual managed version in Settings", async ({ workbench: page }) => {
+  await addLegacySettingsPages(page, "languages.servers");
   await page.evaluate(async () => {
     const path = "/src/features/tools/backend.ts";
     const { MemoryToolsBackend, sampleTools, setToolsBackend } = (await import(

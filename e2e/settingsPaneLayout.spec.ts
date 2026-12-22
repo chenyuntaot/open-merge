@@ -1,4 +1,4 @@
-import { expect, test } from "./fixtures";
+import { addLegacySettingsPages, expect, test } from "./fixtures";
 
 for (const [id, selector] of [
   ["build.deployment", "[class*='layout'] > [class*='note']"],
@@ -8,6 +8,7 @@ for (const [id, selector] of [
   ["agents.list", "section[aria-label='Codex']"],
 ] as const) {
   test(`${id} keeps its details usable beside the list`, async ({ workbench: page }) => {
+    if (id === "build.deployment" || id === "languages.servers") await addLegacySettingsPages(page, id);
     await page.keyboard.press("Meta+,");
     const dialog = page.getByRole("dialog", { name: "Settings", exact: true });
     await expect(dialog).toBeVisible();

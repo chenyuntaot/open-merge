@@ -1,8 +1,9 @@
-import { expect, test, stubDesktop } from "./fixtures";
+import { addLegacySettingsPages, expect, test, stubDesktop } from "./fixtures";
 import type { Page } from "@playwright/test";
 
 /** Settings › Languages & Frameworks › Python › All Interpreters over a stubbed backend. */
 async function interpretersPage(page: Page) {
+  await addLegacySettingsPages(page, "python", "python.interpreter", "python.interpreters");
   await page.evaluate(async () => {
     const projectModule = "/src/platform/project.ts";
     const { useProject } = await import(/* @vite-ignore */ projectModule);

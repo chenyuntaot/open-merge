@@ -843,8 +843,7 @@ mod tests {
                 })
                 .collect::<Vec<_>>()
         };
-        let common =
-            ["file", "edit", "view", "navigate", "code", "refactor", "build", "run", "git", "tools", "window", "help"];
+        let common = ["file", "edit", "view", "navigate", "code", "refactor", "git", "tools", "window", "help"];
         assert_eq!(top(Os::Mac), [&["app"][..], &common[..]].concat());
         assert_eq!(top(Os::Windows), common.to_vec());
     }
@@ -1400,15 +1399,7 @@ mod tests {
             slots(&spec, &mut found);
             assert_eq!(
                 found,
-                [
-                    DYNAMIC_TOOL_WINDOWS,
-                    DYNAMIC_STATUS_BAR_WIDGETS,
-                    DYNAMIC_FLUTTER_BUILD,
-                    DYNAMIC_XCODE_BUILD,
-                    DYNAMIC_CMAKE_BUILD,
-                    DYNAMIC_PLUGIN_TOOLS,
-                    DYNAMIC_LAYOUTS
-                ],
+                [DYNAMIC_TOOL_WINDOWS, DYNAMIC_STATUS_BAR_WIDGETS, DYNAMIC_PLUGIN_TOOLS, DYNAMIC_LAYOUTS],
                 "{os:?}"
             );
             assert!(!action_ids(&spec).iter().any(|id| {
@@ -1556,7 +1547,6 @@ mod tests {
                 "diff.compareWithClipboard",
                 "view.quickSwitchScheme",
                 "code.cleanup",
-                "runAnything.show",
                 "layout.saveCurrent",
                 "layout.restoreCurrent",
                 "layout.save",
@@ -1564,17 +1554,32 @@ mod tests {
                 "toolwindow.hideActive",
                 "editor.closeOtherTabs",
                 "toolbar.customize",
-                "build.compileFile",
             ] {
                 assert!(ids.contains(&required), "{required} missing on {os:?}");
             }
         }
     }
 
+    fn build_menu_fixture() -> Vec<Entry> {
+        vec![sub(
+            "build",
+            "Build",
+            vec![
+                Entry::Dynamic(DYNAMIC_FLUTTER_BUILD),
+                Entry::Dynamic(DYNAMIC_XCODE_BUILD),
+                act("build.buildProject", "Build Project"),
+            ],
+        )]
+    }
+
     #[test]
     fn flutter_build_submenu_leads_build_only_when_filled() {
         let build_items = |config: &MenuConfig| {
-            render_bar(&spec(Os::Mac), config, &[]).into_iter().find(|m| m.id == "build").expect("Build menu").items
+            render_bar(&build_menu_fixture(), config, &[])
+                .into_iter()
+                .find(|m| m.id == "build")
+                .expect("Build menu")
+                .items
         };
         let mut config = MenuConfig::default();
         assert!(matches!(&build_items(&config)[0], RenderedItem::Action { id, .. } if id == "build.buildProject"));
@@ -1591,7 +1596,7 @@ mod tests {
         let RenderedItem::Submenu { id, title, items: flutter, .. } = &items[0] else { panic!("no Flutter submenu") };
         assert_eq!((id.as_str(), title.as_str(), flutter.len()), ("build.flutter", "Flutter", 2));
         assert!(matches!(items[1], RenderedItem::Separator));
-        let model = model(&spec(Os::Mac), &[], &config);
+        let model = model(&build_menu_fixture(), &[], &config);
         let build = model.iter().find_map(|n| match n {
             MenuNode::Submenu { id, children, .. } if id == "build" => Some(children),
             _ => None,
@@ -1612,7 +1617,8 @@ mod tests {
             ],
         );
         config.dynamic.insert(DYNAMIC_FLUTTER_BUILD.into(), vec![dynamic_item("flutter.build.ios", None, "Build iOS")]);
-        let build = render_bar(&spec(Os::Mac), &config, &[]).into_iter().find(|m| m.id == "build").unwrap().items;
+        let build =
+            render_bar(&build_menu_fixture(), &config, &[]).into_iter().find(|m| m.id == "build").unwrap().items;
         let ids: Vec<_> = build
             .iter()
             .take(4)
@@ -1626,32 +1632,21 @@ mod tests {
     }
 
     #[test]
-    fn build_menu_lists_recompile_and_patches_its_label() {
+    fn cli_menu_uses_openmerge_on_all_desktop_platforms() {
+        let commands =
+            [("app.installCli", "Install 'openmerge' Command"), ("app.uninstallCli", "Uninstall 'openmerge' Command")];
         for os in ALL_OS {
-            let entries = spec(os);
-            let Entry::Submenu { children, .. } =
-                entries.iter().find(|e| matches!(e, Entry::Submenu { id: "build", .. })).unwrap()
-            else {
-                panic!("Build menu missing")
-            };
-            assert_eq!(
-                action_ids(children),
-                [
-                    "build.buildProject",
-                    "build.buildModule",
-                    "build.compileFile",
-                    "build.rebuildProject",
-                    "build.buildArtifacts",
-                ],
-                "{os:?}"
-            );
-            assert!(!fires_natively(&entries, "build.compileFile"));
+            let id = if os == Os::Mac { "app" } else { "tools" };
+            let bar = render_bar(&spec(os), &MenuConfig::default(), &[]);
+            let menu = bar.iter().find(|menu| menu.id == id).unwrap();
+            for (action, label) in commands {
+                assert!(
+                    menu.items.iter().any(|item| {
+                        matches!(item, RenderedItem::Action { id, text, .. } if id == action && text == label)
+                    }),
+                    "{action} on {os:?}"
+                );
+            }
         }
-        let entries = spec(Os::Mac);
-        let mut base = MenuConfig::default();
-        base.labels.insert("menu.build.compileFile".into(), "Recompile".into());
-        let mut active = base.clone();
-        active.labels.insert("menu.build.compileFile".into(), "Recompile 'Main.java'".into());
-        assert_eq!(changed_menus(&render_bar(&entries, &base, &[]), &render_bar(&entries, &active, &[])), ["build"]);
     }
 }

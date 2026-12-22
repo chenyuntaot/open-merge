@@ -214,8 +214,8 @@ pub fn spec(os: Os) -> Vec<Entry> {
                 act("app.about", "About OpenMerge"),
                 act("app.checkForUpdates", "Check for Updates…"),
                 SEP,
-                act("app.installCli", "Install 'openidea' Command"),
-                act("app.uninstallCli", "Uninstall 'openidea' Command"),
+                act("app.installCli", "Install 'openmerge' Command"),
+                act("app.uninstallCli", "Uninstall 'openmerge' Command"),
                 SEP,
                 act("file.settings", "Settings…"),
                 SEP,
@@ -658,72 +658,6 @@ pub fn spec(os: Os) -> Vec<Entry> {
     ));
 
     menus.push(sub(
-        "build",
-        "Build",
-        vec![
-            Entry::Dynamic(DYNAMIC_FLUTTER_BUILD),
-            Entry::Dynamic(DYNAMIC_XCODE_BUILD),
-            Entry::Dynamic(DYNAMIC_CMAKE_BUILD),
-            act("build.buildProject", "Build Project"),
-            act("build.buildModule", "Build Module"),
-            act("build.compileFile", "Recompile"),
-            act("build.rebuildProject", "Rebuild Project"),
-            SEP,
-            act("build.buildArtifacts", "Build Artifacts"),
-        ],
-    ));
-
-    menus.push(sub(
-        "run",
-        "Run",
-        vec![
-            act("run.run", "Run"),
-            act("run.debug", "Debug"),
-            act("run.runContext", "Run Context Configuration"),
-            act("run.debugContext", "Debug Context Configuration"),
-            act("run.coverage", "Run with Coverage"),
-            act("run.profile", "Profile"),
-            act("profiler.openSnapshot", "Open Profiler Snapshot…"),
-            act("run.stop", "Stop"),
-            SEP,
-            act("run.chooseConfig", "Run…"),
-            act("run.chooseDebugConfig", "Debug…"),
-            act("runAnything.show", "Run Anything…"),
-            act("run.editConfigs", "Edit Configurations…"),
-            act("run.updateApplication", "Update Application"),
-            act("debug.attachToProcess", "Attach to Process…"),
-            SEP,
-            act("debug.resume", "Resume Program"),
-            act("debug.pause", "Pause Program"),
-            act("debug.stepOver", "Step Over"),
-            act("debug.forceStepOver", "Force Step Over"),
-            act("debug.stepInto", "Step Into"),
-            act("debug.forceStepInto", "Force Step Into"),
-            act("debug.smartStepInto", "Smart Step Into"),
-            act("debug.stepOut", "Step Out"),
-            act("debug.runToCursor", "Run to Cursor"),
-            act("debug.forceRunToCursor", "Force Run to Cursor"),
-            act("debug.showExecutionPoint", "Show Execution Point"),
-            act("debug.resetFrame", "Reset Frame"),
-            act("debug.evaluate", "Evaluate Expression…"),
-            act("debug.quickEvaluate", "Quick Evaluate Expression"),
-            sub(
-                "debuggingActions",
-                "Debugging Actions",
-                vec![act("debug.reloadChangedClasses", "Reload Changed Classes")],
-            ),
-            SEP,
-            act("coverage.hide", "Hide Coverage"),
-            SEP,
-            act("debug.toggleBreakpoint", "Toggle Line Breakpoint"),
-            act("debug.toggleTemporaryBreakpoint", "Toggle Temporary Line Breakpoint"),
-            act("debug.toggleMethodBreakpoint", "Toggle Method Breakpoint"),
-            act("debug.toggleFieldWatchpoint", "Toggle Field Watchpoint"),
-            act("debug.viewBreakpoints", "View Breakpoints…"),
-        ],
-    ));
-
-    menus.push(sub(
         "git",
         "Git",
         vec![
@@ -884,8 +818,8 @@ pub fn spec(os: Os) -> Vec<Entry> {
     if !mac {
         tools.extend([
             SEP,
-            act("app.installCli", "Install 'openidea' Command"),
-            act("app.uninstallCli", "Uninstall 'openidea' Command"),
+            act("app.installCli", "Install 'openmerge' Command"),
+            act("app.uninstallCli", "Uninstall 'openmerge' Command"),
         ]);
     }
     menus.push(sub("tools", "Tools", tools));

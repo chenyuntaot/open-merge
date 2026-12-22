@@ -88,11 +88,12 @@ test("Update failure offers project-scoped GitHub account selection", async ({ w
     await runRemote({ op: "updateProjectBranch", rebase: false }, undefined, ["/dev/acme-api"]);
   });
 
-  await expect(page.getByText("Update failed", { exact: true })).toBeVisible();
-  await expect(page.getByText(/Repository not found/)).toBeVisible();
-  await expect(page.getByText(/alice may not have access/)).toBeVisible();
+  const failure = page.getByRole("alert").filter({ hasText: "Update failed" });
+  await expect(failure.getByText("Update failed", { exact: true })).toBeVisible();
+  await expect(failure).toContainText("Repository not found");
+  await expect(failure).toContainText("alice may not have access");
   expect(await ipcCalls(page, "gh_set_project_account")).toEqual([]);
-  const settingsLink = page.getByRole("button", { name: "GitHub Settings", exact: true });
+  const settingsLink = failure.getByRole("button", { name: "GitHub Settings", exact: true });
   await expect(settingsLink).toBeVisible();
   if (process.env.CAPTURE_GH_AUTH_FAILURE) {
     await page.screenshot({ path: process.env.CAPTURE_GH_AUTH_FAILURE, animations: "disabled" });

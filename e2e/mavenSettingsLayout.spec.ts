@@ -1,8 +1,9 @@
-import { expect, ipcCalls, stubDesktop, test } from "./fixtures";
+import { addLegacySettingsPages, expect, ipcCalls, stubDesktop, test } from "./fixtures";
 
 test("Maven groups environment and runner settings while keeping paths and thread count editable", async ({
   workbench: page,
 }) => {
+  await addLegacySettingsPages(page, "build.maven");
   await page.setViewportSize({ width: 1120, height: 900 });
   await stubDesktop(page);
   const settingsPath = "C:/Build Config/settings.xml";

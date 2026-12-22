@@ -210,10 +210,47 @@ function useContainerPhp(target: string | null) {
   };
 }
 
+function PhpFormatterChoiceRow() {
+  const [formatter, setFormatter] = useSetting<PhpFormatterChoice>("languages.php.formatter");
+  return (
+    <FieldRow
+      label="Reformat with"
+      hint="What Reformat Code and format on save run on PHP files. Auto uses PHP-CS-Fixer when the project has its configuration and vendor/bin/php-cs-fixer, else Laravel Pint when it has vendor/bin/pint and pint.json or the configuration file set below, else the language server."
+    >
+      <Select value={formatter} options={PHP_FORMATTER_OPTIONS} onChange={setFormatter} aria-label="Reformat with" />
+    </FieldRow>
+  );
+}
+
+function LaravelPintSection() {
+  return (
+    <Section title="Laravel Pint" stackFields>
+      <PathInput
+        k="languages.php.pintConfig"
+        label="Configuration file"
+        placeholder="pint.json"
+        hint="The configuration vendor/bin/pint reformats PHP files with. Empty uses the pint.json next to the vendor folder. Absolute, or relative to the project."
+        title="Select Laravel Pint Configuration File"
+        file
+      />
+    </Section>
+  );
+}
+
+export function PhpFormattingPage() {
+  return (
+    <FormGroup className={styles.toolchainSettings}>
+      <Section stackFields>
+        <PhpFormatterChoiceRow />
+      </Section>
+      <LaravelPintSection />
+    </FormGroup>
+  );
+}
+
 export function PhpPage() {
   const [interpreter] = useSetting<string>("languages.php.interpreter");
   const [level, setLevel] = useSetting<string>("languages.php.languageLevel");
-  const [formatter, setFormatter] = useSetting<PhpFormatterChoice>("languages.php.formatter");
   const [includePaths, setIncludePaths] = useSetting<string[]>("languages.php.includePaths");
   const [stubs, setStubs] = useSetting<string[]>("languages.php.stubs");
   const { list } = useDetected("php");
@@ -237,17 +274,7 @@ export function PhpPage() {
         >
           <Select value={level} options={PHP_LEVEL_OPTIONS} onChange={setLevel} aria-label="PHP language level" />
         </FieldRow>
-        <FieldRow
-          label="Reformat with"
-          hint="What Reformat Code and format on save run on PHP files. Auto uses PHP-CS-Fixer when the project has its configuration and vendor/bin/php-cs-fixer, else Laravel Pint when it has vendor/bin/pint and pint.json or the configuration file set below, else the language server."
-        >
-          <Select
-            value={formatter}
-            options={PHP_FORMATTER_OPTIONS}
-            onChange={setFormatter}
-            aria-label="Reformat with"
-          />
-        </FieldRow>
+        <PhpFormatterChoiceRow />
         <PageLink page="editor.colorScheme.php">
           <T>Configure PHP colors…</T>
         </PageLink>
@@ -291,16 +318,7 @@ export function PhpPage() {
           file
         />
       </Section>
-      <Section title="Laravel Pint" stackFields>
-        <PathInput
-          k="languages.php.pintConfig"
-          label="Configuration file"
-          placeholder="pint.json"
-          hint="The configuration vendor/bin/pint reformats PHP files with. Empty uses the pint.json next to the vendor folder. Absolute, or relative to the project."
-          title="Select Laravel Pint Configuration File"
-          file
-        />
-      </Section>
+      <LaravelPintSection />
       <Section title="CLI Interpreter" stackFields>
         <RunTargetRow language="php" />
         <SdkRow

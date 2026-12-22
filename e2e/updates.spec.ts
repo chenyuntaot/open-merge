@@ -1,4 +1,4 @@
-import { expect, stubDesktop, test } from "./fixtures";
+import { addLegacySettingsPages, expect, stubDesktop, test } from "./fixtures";
 
 for (const windowKind of ["project", "welcome", "lightEdit"]) {
   test(`manual update answers stay visible in ${windowKind} with saved Notifications layout and logging off`, async ({
@@ -83,6 +83,7 @@ test("Updates shows check status and keeps manual checks available when automati
     expect(Math.abs(statusBox.y + statusBox.height / 2 - checkBox.y - checkBox.height / 2)).toBeLessThan(1.5);
     await expect(check).toBeInViewport({ ratio: 1 });
   }
+  await expect(dialog.getByRole("checkbox", { name: "Check for language server updates" })).toHaveCount(0);
   await expect(automatic).toBeChecked();
   await automatic.uncheck();
   await expect(source).toBeEnabled();
@@ -95,9 +96,7 @@ test("Updates shows check status and keeps manual checks available when automati
   await expect(page.locator("body")).toHaveAttribute("data-update-checked", "true");
 });
 
-test("builds without update endpoints keep only the language servers' updates in Updates", async ({
-  workbench: page,
-}) => {
+test("builds without update endpoints omit the Updates page", async ({ workbench: page }) => {
   await page.evaluate(async () => {
     const ipcPath = "/src/platform/ipc.ts";
     const actionsPath = "/src/platform/actions.ts";
@@ -111,53 +110,11 @@ test("builds without update endpoints keep only the language servers' updates in
   await dialog.getByRole("textbox", { name: "Search settings" }).fill("update source");
   await expect(dialog.getByRole("treeitem", { name: "Updates", exact: true })).toHaveCount(0);
   await dialog.getByRole("textbox", { name: "Search settings" }).fill("update");
-  await dialog.getByRole("treeitem", { name: "Updates", exact: true }).click();
-  await expect(dialog.getByRole("checkbox", { name: "Check for language server updates" })).toBeVisible();
-  await expect(dialog.getByText("Update source", { exact: true })).toHaveCount(0);
-  await expect(dialog.getByRole("checkbox", { name: "Check for updates automatically" })).toHaveCount(0);
-});
-
-test("Updates checks for language server updates daily and downloads them only when asked to", async ({
-  workbench: page,
-}) => {
-  await page.setViewportSize({ width: 1120, height: 680 });
-  await page.evaluate(async () => {
-    const ipcPath = "/src/platform/ipc.ts";
-    const actionsPath = "/src/platform/actions.ts";
-    const { commands } = await import(/* @vite-ignore */ ipcPath);
-    commands.appBuildInfo = async () => ({ version: "0.1.39", updates: true });
-    commands.appUpdateStatus = async () => ({ status: "ok", data: { lastChecked: null, checking: false } });
-    const { executeAction } = await import(/* @vite-ignore */ actionsPath);
-    await executeAction("file.settings", "general");
-  });
-  const dialog = page.getByRole("dialog", { name: "Settings", exact: true });
-  await dialog.getByRole("textbox", { name: "Search settings" }).fill("language server updates");
-  await dialog.getByRole("treeitem", { name: "Updates", exact: true }).click();
-  const check = dialog.getByRole("checkbox", { name: "Check for language server updates" });
-  const download = dialog.getByRole("checkbox", { name: "Download updates automatically" });
-  await expect(check).toBeChecked();
-  await expect(download).not.toBeChecked();
-  await expect(
-    dialog.getByText(
-      "OpenIDEA downloads release archives and installs them at the next startup. Update npm packages manually.",
-    ),
-  ).toBeVisible();
-  await expect(download).toBeEnabled();
-  for (const width of [1120, 520]) {
-    await page.setViewportSize({ width, height: 680 });
-    const [checkBox, downloadBox] = await Promise.all([check.boundingBox(), download.boundingBox()]);
-    if (!checkBox || !downloadBox) throw new Error("Missing language server update controls");
-    expect(downloadBox.y).toBeGreaterThan(checkBox.y + checkBox.height);
-    expect(downloadBox.x).toBeGreaterThan(checkBox.x);
-  }
-  await download.check();
-  await dialog.getByRole("button", { name: "Apply", exact: true }).click();
-  await expect(download).toBeChecked();
-  await check.uncheck();
-  await expect(download).toBeDisabled();
+  await expect(dialog.getByRole("treeitem", { name: "Updates", exact: true })).toHaveCount(0);
 });
 
 test("Language Servers downloads release updates, then offers to install them", async ({ workbench: page }) => {
+  await addLegacySettingsPages(page, "languages.servers");
   await page.setViewportSize({ width: 1120, height: 680 });
   await page.evaluate(async () => {
     const backendPath = "/src/features/tools/backend.ts";

@@ -37,7 +37,7 @@ describe("renderCask", () => {
   it("leaves updates to the app and installs the CLI", () => {
     const cask = renderCask("0.1.51", { arm: ARM, intel: INTEL });
     expect(cask).toContain("auto_updates true");
-    expect(cask).toContain(`binary "#{appdir}/OpenMerge.app/Contents/Resources/bin/openidea"`);
+    expect(cask).toContain(`binary "#{appdir}/OpenMerge.app/Contents/Resources/bin/openmerge"`);
     expect(cask).toContain(`"~/Library/Application Support/sh.openmerge.app"`);
   });
 

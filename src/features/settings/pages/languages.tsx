@@ -473,3 +473,60 @@ export const LANGUAGE_PAGES: PageSpec[] = [
     component: ZigPage,
   },
 ];
+
+export const FORMATTER_ONLY_PAGES: PageSpec[] = [
+  {
+    id: "languages.goFormatting",
+    title: "Go Formatting",
+    group: LANGUAGES_GROUP,
+    order: 394,
+    projectScope: true,
+    defaultScope: "project",
+    keywords: ["formatter", "gofmt", "gofumpt"],
+    sections: [
+      {
+        options: [
+          {
+            kind: "toggle",
+            key: "languages.go.gofumpt",
+            label: "Format with gofumpt",
+            hint: "gopls applies gofumpt's stricter rules on top of gofmt when reformatting.",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: "languages.phpFormatting",
+    title: "PHP Formatting",
+    group: LANGUAGES_GROUP,
+    order: 403.2,
+    projectScope: true,
+    defaultScope: "project",
+    keywords: ["formatter", "reformat with", "php-cs-fixer", "laravel pint", "pint.json", "configuration file"],
+    component: lazyPage("languages.phpFormatting", () =>
+      import("../languages/LanguagePages").then((m) => m.PhpFormattingPage),
+    ),
+  },
+  {
+    id: "languages.rustFormatting",
+    title: "Rust Formatting",
+    group: LANGUAGES_GROUP,
+    order: 404,
+    projectScope: true,
+    defaultScope: "project",
+    keywords: ["formatter", "rustfmt"],
+    sections: [
+      {
+        options: [
+          {
+            kind: "text",
+            key: "languages.rust.rustfmtArgs",
+            label: "Additional arguments",
+            hint: "Passed to rustfmt when reformatting, e.g. --edition 2024",
+          },
+        ],
+      },
+    ],
+  },
+];

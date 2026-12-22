@@ -1,11 +1,12 @@
-import { expect, test } from "./fixtures";
+import { addLegacySettingsPages, expect, test } from "./fixtures";
 
 for (const [id, key, name] of [
   ["languages.node", "languages.node.interpreter", "Node interpreter"],
   ["languages.java", "languages.java.jdk", "Project JDK"],
   ["languages.php", "languages.php.interpreter", "PHP interpreter"],
-]) {
+] as const) {
   test(`${name} keeps its value and browse controls inside their field`, async ({ workbench: page }) => {
+    await addLegacySettingsPages(page, id);
     await page.keyboard.press("Meta+,");
     await expect(page.getByRole("dialog", { name: "Settings", exact: true })).toBeVisible();
     await page.evaluate(
@@ -47,6 +48,7 @@ for (const [id, key, name] of [
 }
 
 test("Python interpreter controls stay separate and visible in a narrow settings pane", async ({ workbench: page }) => {
+  await addLegacySettingsPages(page, "python", "python.interpreter");
   await page.keyboard.press("Meta+,");
   await expect(page.getByRole("dialog", { name: "Settings", exact: true })).toBeVisible();
   await page.evaluate(async () => {

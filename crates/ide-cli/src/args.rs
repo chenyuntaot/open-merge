@@ -1,14 +1,14 @@
-//! Command-line arguments of `openidea`.
+//! Command-line arguments of `openmerge`.
 
 use crate::Target;
 use std::path::Path;
 
 pub const USAGE: &str = "\
-Usage: openidea [options] [[--line <n>] [--column <n>] path[:line[:column]] ...]
-       openidea diff <left> <right> [<base>]
+Usage: openmerge [options] [[--line <n>] [--column <n>] path[:line[:column]] ...]
+       openmerge diff <left> <right> [<base>]
 
-Opens folders as projects and files in the editor of the running OpenIDEA,
-starting it if needed. Without paths, brings OpenIDEA to the front.
+Opens folders as projects and files in the editor of the running OpenMerge,
+starting it if needed. Without paths, brings OpenMerge to the front.
 Lines and columns start at 1; --line and --column apply to the next path.
 With a third file, diff compares left and right against it as their common base.
 

@@ -25,6 +25,14 @@ export const test = base.extend<{ workbench: Page }>({
 
 export { expect };
 
+export async function addLegacySettingsPages(page: Page, ...ids: string[]) {
+  await page.evaluate(async (ids) => {
+    const path = "/e2e/legacySettings.fixture.ts";
+    const fixture = (await import(/* @vite-ignore */ path)) as typeof import("./legacySettings.fixture");
+    fixture.mountLegacySettingsPages(ids);
+  }, ids);
+}
+
 /** What `stubDesktop` installs on `window.__ipc`; handlers are defined inside `page.evaluate`. */
 export interface IpcStub {
   /** Command name as the backend registers it (`lsp_goto`) → its answer; throw `{ kind, message }` for an `IdeError`. */

@@ -45,9 +45,15 @@ import { activate } from "..";
 import { copySettingsPath } from "../actions";
 import { MessagesHost } from "@/workbench/messages";
 import { resolveActionId } from "@/features/vim/rc";
+import { EXECUTION_PAGES } from "../pages/execution";
+import { LANGUAGE_PAGES } from "../pages/languages";
+import { registerPageSpecs } from "../pages/registry";
+import { RUN_TARGET_PAGES } from "../pages/runTargets";
+import { settingsSearchEntries } from "../searchIndex";
 
 let current: Settings;
 let dispose: () => void = () => {};
+let disposeToolchainPage: () => void = () => {};
 const HTTP_PROXY_CONTEXT = { pageId: "general.httpProxy", scope: "global" } as const;
 
 beforeEach(() => {
@@ -69,6 +75,8 @@ afterEach(() => {
     useSettingsDialog.setState({ projectStructureOpen: false });
   });
   act(hideContextMenu);
+  disposeToolchainPage();
+  disposeToolchainPage = () => {};
   dispose();
 });
 
@@ -85,7 +93,44 @@ async function openDialog(page?: string) {
   return screen.getByRole("dialog", { name: "Settings" });
 }
 
+async function openToolchainDialog(id: string) {
+  const spec = [...EXECUTION_PAGES, ...LANGUAGE_PAGES, ...RUN_TARGET_PAGES].find((page) => page.id === id)!;
+  disposeToolchainPage = registerPageSpecs([spec]);
+  return openDialog(id);
+}
+
 describe("Settings dialog", () => {
+  it("keeps removed toolchain settings out of navigation and search without changing saved values", async () => {
+    current = setAt(current, "languages.java.jdtlsVmArgs", "-Xmx2g");
+    useProject.setState({ settings: current });
+    const dialog = await openDialog("languages.java");
+    const tree = within(dialog).getByRole("tree", { name: "Settings pages" });
+    const search = within(dialog).getByRole("textbox", { name: "Search settings" });
+    fireEvent.change(search, { target: { value: "Gradle JVM" } });
+    expect(within(tree).queryByRole("treeitem", { name: /^Gradle$/ })).toBeNull();
+    fireEvent.change(search, { target: { value: "Git" } });
+    expect(tree.querySelector('[data-tree-key="vcs.git"]')).toBeInTheDocument();
+
+    const entries = await settingsSearchEntries();
+    const pages = new Set(entries.map((entry) => entry.pageId));
+    expect([...pages].filter((id) => id.startsWith("build."))).toEqual([]);
+    for (const id of ["languages.java", "languages.servers", "python.interpreter"]) expect(pages.has(id)).toBe(false);
+    for (const id of [
+      "vcs.git",
+      "tools.sshConfigurations",
+      "languages.markdown",
+      "languages.jsonSchemas",
+      "languages.goFormatting",
+      "languages.phpFormatting",
+      "languages.rustFormatting",
+      "python.ruff",
+    ]) {
+      expect(pages.has(id)).toBe(true);
+    }
+    expect(settingsSet).not.toHaveBeenCalled();
+    expect(useProject.getState().settings?.languages?.java?.jdtlsVmArgs).toBe("-Xmx2g");
+  });
+
   it("applies a whole-number code insight file size limit from Editor General", async () => {
     const dialog = await openDialog("editor.general");
     const limit = within(dialog).getByLabelText("Maximum file size for code insight");
@@ -166,7 +211,7 @@ describe("Settings dialog", () => {
 
   it("edits CMake profiles in project settings and persists them on Apply", async () => {
     useProject.setState({ project: { root: "/project" } as never });
-    const dialog = await openDialog("build.cmake");
+    const dialog = await openToolchainDialog("build.cmake");
     expect(within(dialog).getByRole("option", { name: "Debug" })).toBeInTheDocument();
     fireEvent.click(
       within(within(dialog).getByRole("toolbar", { name: "CMake profile actions" })).getByRole("button", {
@@ -189,7 +234,7 @@ describe("Settings dialog", () => {
 
   it("finds Gradle JVM and applies project Gradle settings", async () => {
     useProject.setState({ project: { root: "/project" } as never });
-    const dialog = await openDialog("build.gradle");
+    const dialog = await openToolchainDialog("build.gradle");
     fireEvent.change(within(dialog).getByLabelText("Search settings"), { target: { value: "Gradle JVM" } });
     expect(within(dialog).getByRole("tree", { name: "Settings pages" }).textContent).toContain("Gradle");
     expect(within(dialog).getByLabelText("Gradle JVM")).toBeInTheDocument();
@@ -211,7 +256,7 @@ describe("Settings dialog", () => {
 
   it("persists Maven toolchains and profiles in project settings", async () => {
     useProject.setState({ project: { root: "/project" } as never });
-    const dialog = await openDialog("build.maven");
+    const dialog = await openToolchainDialog("build.maven");
     fireEvent.change(within(dialog).getByLabelText("Toolchains file"), {
       target: { value: "config files/toolchains.xml" },
     });
@@ -227,14 +272,14 @@ describe("Settings dialog", () => {
 
   it("finds the Maven active profiles setting", async () => {
     useProject.setState({ project: { root: "/project" } as never });
-    const dialog = await openDialog("build.maven");
+    const dialog = await openToolchainDialog("build.maven");
     fireEvent.change(within(dialog).getByLabelText("Search settings"), { target: { value: "Active profiles" } });
     expect(within(dialog).getByLabelText("Active profiles")).toBeInTheDocument();
   });
 
   it("finds the Maven toolchains setting", async () => {
     useProject.setState({ project: { root: "/project" } as never });
-    const dialog = await openDialog("build.maven");
+    const dialog = await openToolchainDialog("build.maven");
     // "Toolchains" alone names the Build › Toolchains page.
     fireEvent.change(within(dialog).getByLabelText("Search settings"), { target: { value: "Toolchains file" } });
     expect(within(dialog).getByLabelText("Toolchains file")).toBeInTheDocument();
@@ -641,7 +686,7 @@ describe("Settings dialog", () => {
     });
 
     it("edit the project first; Global shows and writes the global layer", async () => {
-      const dialog = await openDialog("languages.java");
+      const dialog = await openToolchainDialog("languages.java");
       expect(within(dialog).getByRole("radio", { name: "This project" })).toHaveAttribute("aria-checked", "true");
       expect(within(dialog).getByLabelText("JVM options")).toHaveValue("-Xmx4g");
 
@@ -657,7 +702,7 @@ describe("Settings dialog", () => {
     });
 
     it("stages shared JDT LS in the project and writes it on Apply", async () => {
-      const dialog = await openDialog("languages.java");
+      const dialog = await openToolchainDialog("languages.java");
       fireEvent.click(within(dialog).getByRole("radio", { name: "This project" }));
       const checkbox = within(dialog).getByRole("checkbox", { name: "Share JDT LS across builds" });
       expect(checkbox).not.toBeChecked();
@@ -672,7 +717,7 @@ describe("Settings dialog", () => {
       global = setAt(global, "languages.java.jdtlsShared", true);
       current = setAt(global, "languages.java.jdtlsShared", false);
       useProject.setState({ settings: current });
-      const dialog = await openDialog("languages.java");
+      const dialog = await openToolchainDialog("languages.java");
       fireEvent.click(within(dialog).getByRole("radio", { name: "This project" }));
       expect(within(dialog).getByRole("checkbox", { name: "Share JDT LS across builds" })).not.toBeChecked();
       fireEvent.click(within(dialog).getByRole("radio", { name: "Global" }));
@@ -684,7 +729,7 @@ describe("Settings dialog", () => {
     });
 
     it("discards a shared JDT LS toggle on Cancel", async () => {
-      const dialog = await openDialog("languages.java");
+      const dialog = await openToolchainDialog("languages.java");
       fireEvent.click(within(dialog).getByRole("radio", { name: "This project" }));
       fireEvent.click(within(dialog).getByRole("checkbox", { name: "Share JDT LS across builds" }));
       fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
@@ -696,7 +741,7 @@ describe("Settings dialog", () => {
       useProject.setState((s) => ({
         project: { ...s.project!, workspace: { version: 1, name: "Workspace", projects: ["/p/member"] } },
       }));
-      const dialog = await openDialog("languages.java");
+      const dialog = await openToolchainDialog("languages.java");
       fireEvent.click(within(dialog).getByRole("radio", { name: "This project" }));
       expect(within(dialog).getByRole("checkbox", { name: "Share JDT LS across builds" })).toBeDisabled();
       expect(within(dialog).getByText(/Open a workspace member as a project/)).toBeInTheDocument();
@@ -715,8 +760,7 @@ describe("Settings dialog", () => {
       });
       const dialog = screen.getByRole("dialog", { name: "Settings for New Projects" });
       expect(within(dialog).queryByRole("radiogroup", { name: "Settings scope" })).toBeNull();
-      expect(within(dialog).getByLabelText("JVM options")).toHaveValue("-Xmx1g");
-      expect(within(dialog).getByLabelText("Language server JDK")).toBeInTheDocument();
+      expect(useSettingsDialog.getState().pageId).toBe("appearance");
       expect(within(dialog).getByText(/used by new projects/)).toBeInTheDocument();
     });
   });
@@ -1098,7 +1142,7 @@ describe("Open Settings in a separate window (#3797)", () => {
     ["file.settings", "editor.inlayHints", "editor.inlayHints", false],
     ["settings.keymap", undefined, "keymap", false],
     ["settings.appearance", undefined, "appearance", false],
-    ["file.newProjectsSettings", undefined, "languages.java", true],
+    ["file.newProjectsSettings", undefined, "appearance", true],
   ];
 
   it.each(actions)("off: %s %s opens the in-page dialog, with no new window", async (id, arg, page, newProjects) => {
@@ -1158,7 +1202,7 @@ describe("Open Settings in a separate window (#3797)", () => {
 
 it("uses the attached primary name for run-target paths", async () => {
   useProject.setState({ project: { name: "primary", displayName: "primary, other", root: "/primary" } as never });
-  await openDialog("build.runTargets");
+  await openToolchainDialog("build.runTargets");
   fireEvent.click(
     within(screen.getByRole("toolbar", { name: "Run targets actions" })).getByRole("button", { name: "Add" }),
   );

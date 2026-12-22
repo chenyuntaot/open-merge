@@ -1,8 +1,9 @@
-import { expect, ipcCalls, stubDesktop, test } from "./fixtures";
+import { addLegacySettingsPages, expect, ipcCalls, stubDesktop, test } from "./fixtures";
 
 test("Gradle keeps the local installation with Distribution and saves edits in project scope", async ({
   workbench: page,
 }) => {
+  await addLegacySettingsPages(page, "build.gradle");
   await page.setViewportSize({ width: 1120, height: 760 });
   await stubDesktop(page);
   const gradleHome = "C:/Tools/Gradle 8.14";

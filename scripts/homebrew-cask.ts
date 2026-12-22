@@ -56,7 +56,7 @@ export function renderCask(version: string, sha256: Checksums): string {
   depends_on :macos
 
   app "OpenMerge.app"
-  binary "#{appdir}/OpenMerge.app/Contents/Resources/bin/openidea"
+  binary "#{appdir}/OpenMerge.app/Contents/Resources/bin/openmerge"
 
   zap trash: [
     "~/Library/Application Support/${IDENTIFIER}",
