@@ -1,12 +1,8 @@
 name: CNB mirror
 
 # Copies a published release to cnb.cool/l0ng-ai/openidea, the updater's CNB source
-# (scripts/cnb-mirror.ts). Release runs it after publishing; run it by hand to mirror
-# an existing tag again. Skipped without the CNB_TOKEN secret.
+# (scripts/cnb-mirror.ts). Run by hand from the upstream repository. Skipped without the CNB_TOKEN secret.
 on:
-  workflow_call:
-    inputs:
-      tag: { type: string, required: true }
   workflow_dispatch:
     inputs:
       tag:
@@ -21,7 +17,10 @@ concurrency:
 
 jobs:
   mirror:
-    environment: release
+    if: github.repository == 'l0ng-ai/openidea'
+    environment:
+      name: release
+      deployment: false
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:

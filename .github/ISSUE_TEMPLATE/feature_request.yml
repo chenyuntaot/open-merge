@@ -11,7 +11,7 @@ body:
     attributes:
       label: Before you start
       options:
-        - label: I searched [existing issues](https://github.com/l0ng-ai/openidea/issues?q=is%3Aissue) and this hasn't been requested yet.
+        - label: I searched [existing issues](https://github.com/chenyuntaot/open-merge/issues?q=is%3Aissue) and this hasn't been requested yet.
           required: true
   - type: textarea
     id: problem
@@ -33,8 +33,8 @@ body:
       label: Acceptance criteria
       description: How we'll know it's done. One observable behavior per line.
       placeholder: |
-        - [ ] Right-clicking a test class shows "Run with Coverage"
-        - [ ] Coverage results open in the Coverage tool window
+        - [ ] The Git Log can be filtered to a selected branch
+        - [ ] Clearing the branch filter restores the full log
     validations:
       required: true
   - type: textarea

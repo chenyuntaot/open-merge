@@ -248,7 +248,7 @@ const writes = (page: Page) =>
       ).mergeWrites,
   );
 
-test("Apply saves a CRLF resolution with UTF-16 text as resolved", async ({ page }) => {
+test("Apply saves a CRLF resolution with UTF-16 text as resolved", { tag: "@openmerge-smoke" }, async ({ page }) => {
   const base = "标题😀\r\nunchanged\r\nbase\r\ntail";
   const ours = base.replace("base", "左侧🚀");
   await mountMerge(page, [base, ours, base.replace("base", "右侧🧪")]);
@@ -388,18 +388,22 @@ test("the result starts as the base and every change waits for a decision", asyn
   await expect(result(page).locator(".cm-merge-wand")).toHaveCount(1);
 });
 
-test("resolves the simple conflicts and applies the other changes in one step", async ({ page }) => {
-  await mountMerge(page);
-  await page.getByRole("button", { name: "Resolve Simple Conflicts" }).click();
-  await expect(status(page)).toHaveText("1 change left, 1 conflict");
-  const out = await text(result(page));
-  expect(out).toContain("const total = cost + fee;");
-  expect(out).toContain("\nC\n");
-  expect(out).toContain("\nsame\n");
-  await page.getByRole("button", { name: "Revert Conflict Resolution" }).click();
-  await expect(status(page)).toHaveText("3 changes left, 2 conflicts");
-  expect((await text(result(page))).trimEnd()).toBe(BASE.trimEnd());
-});
+test(
+  "resolves the simple conflicts and applies the other changes in one step",
+  { tag: "@openmerge-smoke" },
+  async ({ page }) => {
+    await mountMerge(page);
+    await page.getByRole("button", { name: "Resolve Simple Conflicts" }).click();
+    await expect(status(page)).toHaveText("1 change left, 1 conflict");
+    const out = await text(result(page));
+    expect(out).toContain("const total = cost + fee;");
+    expect(out).toContain("\nC\n");
+    expect(out).toContain("\nsame\n");
+    await page.getByRole("button", { name: "Revert Conflict Resolution" }).click();
+    await expect(status(page)).toHaveText("3 changes left, 2 conflicts");
+    expect((await text(result(page))).trimEnd()).toBe(BASE.trimEnd());
+  },
+);
 
 test("accepts both sides of a conflict in turn, and undo brings the buttons back", async ({ page }) => {
   await mountMerge(page);

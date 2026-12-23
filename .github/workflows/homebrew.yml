@@ -1,14 +1,11 @@
 name: Homebrew
 
 # Updates the cask in the project tap, l0ng-ai/homebrew-tap (scripts/homebrew-cask.ts), so
-# `brew install --cask l0ng-ai/tap/openidea` installs the new release. Release runs it after
-# publishing; run it by hand to write the cask of an existing tag again. Skipped for prereleases
+# `brew install --cask l0ng-ai/tap/openidea` installs the new release. Run by hand
+# from the upstream repository. Skipped for prereleases
 # and without the HOMEBREW_TAP_DEPLOY_KEY secret (the private half of a write deploy key on
 # l0ng-ai/homebrew-tap).
 on:
-  workflow_call:
-    inputs:
-      tag: { type: string, required: true }
   workflow_dispatch:
     inputs:
       tag:
@@ -23,7 +20,10 @@ concurrency:
 
 jobs:
   cask:
-    environment: release
+    if: github.repository == 'l0ng-ai/openidea'
+    environment:
+      name: release
+      deployment: false
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:

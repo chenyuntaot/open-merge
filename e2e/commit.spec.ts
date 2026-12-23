@@ -77,35 +77,41 @@ test("commit message completes included files automatically and on Ctrl+Space", 
   await expect(message).toBeFocused();
 });
 
-test("⌘K commits the checked changes with the typed message", async ({ workbench: page }) => {
-  await openFromTree(page, "build.gradle.kts");
-  await stubRepository(page);
-  await page.keyboard.press("Meta+k");
-  const panel = page.getByRole("region", { name: "Commit", exact: true });
-  const commit = panel.getByRole("button", { name: "Commit", exact: true });
-  const changes = panel.getByRole("tree", { name: "Changes" });
-  // Tracked changes start included; unversioned files start excluded.
-  await expect(changes.getByRole("checkbox", { name: "Include build.gradle.kts in commit" })).toBeChecked();
-  await expect(changes.getByRole("checkbox", { name: "Include Unversioned Files in commit" })).not.toBeChecked();
-  const message = panel.getByRole("textbox", { name: "Commit message" });
-  await expect(message).toBeFocused();
+test(
+  "⌘K commits the checked changes with the typed message",
+  { tag: "@openmerge-smoke" },
+  async ({ workbench: page }) => {
+    await openFromTree(page, "build.gradle.kts");
+    await stubRepository(page);
+    await page.keyboard.press("Meta+k");
+    const panel = page.getByRole("region", { name: "Commit", exact: true });
+    const commit = panel.getByRole("button", { name: "Commit", exact: true });
+    const changes = panel.getByRole("tree", { name: "Changes" });
+    // Tracked changes start included; unversioned files start excluded.
+    await expect(changes.getByRole("checkbox", { name: "Include build.gradle.kts in commit" })).toBeChecked();
+    await expect(changes.getByRole("checkbox", { name: "Include Unversioned Files in commit" })).not.toBeChecked();
+    const message = panel.getByRole("textbox", { name: "Commit message" });
+    await expect(message).toBeFocused();
 
-  // Committing without a message is refused.
-  await commit.click();
-  await expect(panel.getByRole("alert")).toHaveText("Specify commit message");
-  await expect(message).toBeFocused();
-  expect(await ipcCalls(page, "vcs_commit")).toHaveLength(0);
+    // Committing without a message is refused.
+    await commit.click();
+    await expect(panel.getByRole("alert")).toHaveText("Specify commit message");
+    await expect(message).toBeFocused();
+    expect(await ipcCalls(page, "vcs_commit")).toHaveLength(0);
 
-  await message.fill("Return order DTOs from create");
-  await commit.click();
-  await expect(page.getByText(/1 file committed: Return order DTOs from create/)).toBeVisible();
-  const [committed] = await ipcCalls(page, "vcs_commit");
-  expect(committed).toMatchObject({ repo: ROOT, message: "Return order DTOs from create" });
-  // The commit takes the checked file itself; the index isn't staged beforehand.
-  expect((committed!.options as { stage: string[] }).stage).toEqual([`${ROOT}/build.gradle.kts`]);
-  expect(await ipcCalls(page, "vcs_stage")).toHaveLength(0);
-  await expect(changes.getByRole("checkbox", { name: "Include build.gradle.kts in commit" })).toBeHidden();
-});
+    await message.fill("Return order DTOs from create");
+    await commit.click();
+    await expect(
+      page.getByRole("status").filter({ hasText: "1 file committed: Return order DTOs from create" }),
+    ).toBeVisible();
+    const [committed] = await ipcCalls(page, "vcs_commit");
+    expect(committed).toMatchObject({ repo: ROOT, message: "Return order DTOs from create" });
+    // The commit takes the checked file itself; the index isn't staged beforehand.
+    expect((committed!.options as { stage: string[] }).stage).toEqual([`${ROOT}/build.gradle.kts`]);
+    expect(await ipcCalls(page, "vcs_stage")).toHaveLength(0);
+    await expect(changes.getByRole("checkbox", { name: "Include build.gradle.kts in commit" })).toBeHidden();
+  },
+);
 
 test("the Commit badge clears after committing even when branch information fails to refresh", async ({
   workbench: page,
@@ -466,131 +472,139 @@ test("Commit reviews a paused cherry-pick without collecting unrelated changes o
   await expect.poll(() => fieldText(draft)).toBe("");
 });
 
-test("continuing a resolved operation applies commit modifications to the reviewed staging snapshot", async ({
-  workbench: page,
-}) => {
-  await stubRepository(page);
-  await page.evaluate(async (root) => {
-    const handlers = window.__ipc.handlers;
-    const path = `${root}/build.gradle.kts`;
-    let stopped = true;
-    let formatted = false;
-    let analysisRuns = 0;
-    const branch = () => ({
-      root,
-      head: "main",
-      headCommit: stopped ? "1111111" : "2222222",
-      upstream: null,
-      ahead: 0,
-      behind: 0,
-      operation: stopped ? "revert" : null,
-    });
-    handlers.vcs_roots = () => [branch()];
-    handlers.vcs_branch_info = branch;
-    handlers.vcs_status = () => [
-      {
-        path,
-        relPath: "build.gradle.kts",
-        staged: stopped ? "modified" : null,
-        unstaged: "modified",
-        renamedFrom: null,
-      },
-      { path: `${root}/notes.txt`, relPath: "notes.txt", staged: null, unstaged: "modified", renamedFrom: null },
-    ];
-    const review = () => ({
-      kind: "revert",
-      checkpoint: formatted ? "formatted-index" : "original-index",
-      message: "Revert original change",
-      paths: [path],
-    });
-    handlers.vcs_review_apply_commit = review;
-    handlers.vcs_staged_text = () => ({ text: "import unused\nval n=2\n", version: "original-blob" });
-    handlers.vcs_file_at = ({ rev }) => (rev === ":0" && formatted ? "val n = 3\n" : "val n = 1\n");
-    handlers.vcs_diff_hunks = () => [{ kind: "modified", start: 0, lines: 1, oldStart: 0, oldLines: 1 }];
-    handlers.lsp_source_action_text = ({ kind }) =>
-      kind === "source.organizeImports"
-        ? [{ range: { start: { line: 0, col: 0 }, end: { line: 1, col: 0 } }, new_text: "" }]
-        : [{ range: { start: { line: 0, col: 6 }, end: { line: 0, col: 7 } }, new_text: "3" }];
-    handlers.lsp_format_text = () => [
-      { range: { start: { line: 0, col: 0 }, end: { line: 0, col: 7 } }, new_text: "val n = 3" },
-    ];
-    handlers.lsp_snapshot_diagnostics = () =>
-      analysisRuns++ === 0
-        ? [
-            {
-              range: { start: { line: 0, col: 4 }, end: { line: 0, col: 5 } },
-              severity: "warning",
-              message: "Warning in the commit snapshot",
-              source: "Test analyzer",
-            },
-          ]
-        : [];
-    handlers.vcs_format_apply_commit = () => {
-      formatted = true;
-      return review();
-    };
-    handlers.vcs_commit_crlf_paths = ({ paths }) => (formatted ? paths : []);
-    handlers.vcs_operation = () => {
-      stopped = false;
-      return null;
-    };
-    const project = "/src/platform/project.ts";
-    const { useProject } = await import(/* @vite-ignore */ project);
-    const { settings } = useProject.getState();
-    useProject.setState({
-      settings: {
-        ...settings,
-        vcs: {
-          ...settings?.vcs,
-          commit: { ...settings?.vcs?.commit, reformat: true, optimizeImports: true, cleanup: true, analyzeCode: true },
+test(
+  "continuing a resolved operation applies commit modifications to the reviewed staging snapshot",
+  { tag: "@openmerge-smoke" },
+  async ({ workbench: page }) => {
+    await stubRepository(page);
+    await page.evaluate(async (root) => {
+      const handlers = window.__ipc.handlers;
+      const path = `${root}/build.gradle.kts`;
+      let stopped = true;
+      let formatted = false;
+      let analysisRuns = 0;
+      const branch = () => ({
+        root,
+        head: "main",
+        headCommit: stopped ? "1111111" : "2222222",
+        upstream: null,
+        ahead: 0,
+        behind: 0,
+        operation: stopped ? "revert" : null,
+      });
+      handlers.vcs_roots = () => [branch()];
+      handlers.vcs_branch_info = branch;
+      handlers.vcs_status = () => [
+        {
+          path,
+          relPath: "build.gradle.kts",
+          staged: stopped ? "modified" : null,
+          unstaged: "modified",
+          renamedFrom: null,
         },
-      },
-    });
-    const store = "/src/features/vcs/store.ts";
-    const { refreshNow } = await import(/* @vite-ignore */ store);
-    await refreshNow();
-  }, ROOT);
+        { path: `${root}/notes.txt`, relPath: "notes.txt", staged: null, unstaged: "modified", renamedFrom: null },
+      ];
+      const review = () => ({
+        kind: "revert",
+        checkpoint: formatted ? "formatted-index" : "original-index",
+        message: "Revert original change",
+        paths: [path],
+      });
+      handlers.vcs_review_apply_commit = review;
+      handlers.vcs_staged_text = () => ({ text: "import unused\nval n=2\n", version: "original-blob" });
+      handlers.vcs_file_at = ({ rev }) => (rev === ":0" && formatted ? "val n = 3\n" : "val n = 1\n");
+      handlers.vcs_diff_hunks = () => [{ kind: "modified", start: 0, lines: 1, oldStart: 0, oldLines: 1 }];
+      handlers.lsp_source_action_text = ({ kind }) =>
+        kind === "source.organizeImports"
+          ? [{ range: { start: { line: 0, col: 0 }, end: { line: 1, col: 0 } }, new_text: "" }]
+          : [{ range: { start: { line: 0, col: 6 }, end: { line: 0, col: 7 } }, new_text: "3" }];
+      handlers.lsp_format_text = () => [
+        { range: { start: { line: 0, col: 0 }, end: { line: 0, col: 7 } }, new_text: "val n = 3" },
+      ];
+      handlers.lsp_snapshot_diagnostics = () =>
+        analysisRuns++ === 0
+          ? [
+              {
+                range: { start: { line: 0, col: 4 }, end: { line: 0, col: 5 } },
+                severity: "warning",
+                message: "Warning in the commit snapshot",
+                source: "Test analyzer",
+              },
+            ]
+          : [];
+      handlers.vcs_format_apply_commit = () => {
+        formatted = true;
+        return review();
+      };
+      handlers.vcs_commit_crlf_paths = ({ paths }) => (formatted ? paths : []);
+      handlers.vcs_operation = () => {
+        stopped = false;
+        return null;
+      };
+      const project = "/src/platform/project.ts";
+      const { useProject } = await import(/* @vite-ignore */ project);
+      const { settings } = useProject.getState();
+      useProject.setState({
+        settings: {
+          ...settings,
+          vcs: {
+            ...settings?.vcs,
+            commit: {
+              ...settings?.vcs?.commit,
+              reformat: true,
+              optimizeImports: true,
+              cleanup: true,
+              analyzeCode: true,
+            },
+          },
+        },
+      });
+      const store = "/src/features/vcs/store.ts";
+      const { refreshNow } = await import(/* @vite-ignore */ store);
+      await refreshNow();
+    }, ROOT);
 
-  await page.keyboard.press("Meta+k");
-  const panel = page.getByRole("region", { name: "Commit", exact: true });
-  const proceed = panel.getByRole("button", { name: "Continue", exact: true });
-  await proceed.click();
-  const review = page.getByRole("dialog", { name: "Continue Revert" });
-  await expect(review).toBeVisible();
-  expect(await ipcCalls(page, "vcs_format_apply_commit")).toEqual([]);
-  await review.getByRole("button", { name: "Commit and Continue", exact: true }).click();
-  const checks = page.getByRole("dialog", { name: "Commit Checks", exact: true });
-  await expect(checks.getByText(/1 selected file has CRLF \(build\.gradle\.kts\)/)).toBeVisible();
-  await expect(checks.getByText(/1 warning found in 1 file/)).toBeVisible();
-  const path = `${ROOT}/build.gradle.kts`;
-  expect(await ipcCalls(page, "lsp_source_action_text")).toMatchObject([
-    { path, kind: "source.organizeImports", text: "import unused\nval n=2\n" },
-    { path, kind: "source.fixAll", text: "val n=2\n" },
-  ]);
-  expect(await ipcCalls(page, "lsp_format_text")).toMatchObject([{ path, text: "val n=3\n" }]);
-  expect(await ipcCalls(page, "lsp_snapshot_diagnostics")).toMatchObject([{ path, text: "val n = 3\n" }]);
-  expect(await ipcCalls(page, "vcs_format_apply_commit")).toMatchObject([
-    {
-      repo: ROOT,
-      checkpoint: "original-index",
-      edits: [{ path, version: "original-blob", text: "val n = 3\n" }],
-    },
-  ]);
-  expect(await ipcCalls(page, "apply_workspace_edit")).toEqual([]);
-  expect(await ipcCalls(page, "vcs_operation")).toEqual([]);
-  await checks.getByRole("button", { name: "Review", exact: true }).click();
-  await expect(checks).toBeHidden();
-  await expect(page.getByText("Warning in the commit snapshot", { exact: true })).toBeVisible();
-  await expect(page.getByText("Staged (index)", { exact: true }).first()).toBeVisible();
-  expect(await ipcCalls(page, "vcs_operation")).toEqual([]);
-  await proceed.click();
-  await review.getByRole("button", { name: "Commit and Continue", exact: true }).click();
-  await checks.getByRole("button", { name: "Commit Anyway", exact: true }).click();
-  await expect
-    .poll(() => ipcCalls(page, "vcs_operation"))
-    .toMatchObject([{ repo: ROOT, op: { op: "continueReviewedApply", checkpoint: "formatted-index" } }]);
-  await expect(proceed).toBeHidden();
-});
+    await page.keyboard.press("Meta+k");
+    const panel = page.getByRole("region", { name: "Commit", exact: true });
+    const proceed = panel.getByRole("button", { name: "Continue", exact: true });
+    await proceed.click();
+    const review = page.getByRole("dialog", { name: "Continue Revert" });
+    await expect(review).toBeVisible();
+    expect(await ipcCalls(page, "vcs_format_apply_commit")).toEqual([]);
+    await review.getByRole("button", { name: "Commit and Continue", exact: true }).click();
+    const checks = page.getByRole("dialog", { name: "Commit Checks", exact: true });
+    await expect(checks.getByText(/1 selected file has CRLF \(build\.gradle\.kts\)/)).toBeVisible();
+    await expect(checks.getByText(/1 warning found in 1 file/)).toBeVisible();
+    const path = `${ROOT}/build.gradle.kts`;
+    expect(await ipcCalls(page, "lsp_source_action_text")).toMatchObject([
+      { path, kind: "source.organizeImports", text: "import unused\nval n=2\n" },
+      { path, kind: "source.fixAll", text: "val n=2\n" },
+    ]);
+    expect(await ipcCalls(page, "lsp_format_text")).toMatchObject([{ path, text: "val n=3\n" }]);
+    expect(await ipcCalls(page, "lsp_snapshot_diagnostics")).toMatchObject([{ path, text: "val n = 3\n" }]);
+    expect(await ipcCalls(page, "vcs_format_apply_commit")).toMatchObject([
+      {
+        repo: ROOT,
+        checkpoint: "original-index",
+        edits: [{ path, version: "original-blob", text: "val n = 3\n" }],
+      },
+    ]);
+    expect(await ipcCalls(page, "apply_workspace_edit")).toEqual([]);
+    expect(await ipcCalls(page, "vcs_operation")).toEqual([]);
+    await checks.getByRole("button", { name: "Review", exact: true }).click();
+    await expect(checks).toBeHidden();
+    await expect(page.getByText("Warning in the commit snapshot", { exact: true })).toBeVisible();
+    await expect(page.getByText("Staged (index)", { exact: true }).first()).toBeVisible();
+    expect(await ipcCalls(page, "vcs_operation")).toEqual([]);
+    await proceed.click();
+    await review.getByRole("button", { name: "Commit and Continue", exact: true }).click();
+    await checks.getByRole("button", { name: "Commit Anyway", exact: true }).click();
+    await expect
+      .poll(() => ipcCalls(page, "vcs_operation"))
+      .toMatchObject([{ repo: ROOT, op: { op: "continueReviewedApply", checkpoint: "formatted-index" } }]);
+    await expect(proceed).toBeHidden();
+  },
+);
 
 test("keeps cleanup of selected lines through Commit Anyway and preserves the excluded line", async ({
   workbench: page,

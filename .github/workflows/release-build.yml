@@ -19,7 +19,9 @@ env:
 jobs:
   plugin-keys:
     permissions: {}
-    environment: release
+    environment:
+      name: release
+      deployment: false
     runs-on: ubuntu-latest
     outputs:
       keys: ${{ steps.keys.outputs.keys }}
@@ -44,7 +46,9 @@ jobs:
       contents: write
     needs: plugin-keys
     name: Build (${{ matrix.name }})
-    environment: release
+    environment:
+      name: release
+      deployment: false
     env:
       OPENIDEA_OFFICIAL_PLUGIN_KEYS: ${{ needs.plugin-keys.outputs.keys }}
       OPENIDEA_BUILD: ${{ github.sha }}
@@ -138,7 +142,7 @@ jobs:
           tagName: ${{ env.TAG }}
           args: --target ${{ matrix.target }}
           # The parallel builds would race on one latest.json; `updater-manifest` writes it once.
-          uploadUpdaterJson: false
+          includeUpdaterJson: false
       - name: Build (unsigned)
         if: steps.signing.outputs.updater != 'true'
         uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0.6.2
@@ -148,7 +152,7 @@ jobs:
           releaseId: ${{ inputs.release_id }}
           tagName: ${{ env.TAG }}
           args: --target ${{ matrix.target }}
-          uploadUpdaterJson: false
+          includeUpdaterJson: false
       # tauri-action notarizes the .app but not the DMG around it; notarize and
       # staple the DMG too, then replace the uploaded asset.
       - name: Notarize DMG
@@ -249,7 +253,9 @@ jobs:
     permissions:
       contents: write
     needs: server
-    environment: release
+    environment:
+      name: release
+      deployment: false
     runs-on: ubuntu-latest
     steps:
       - name: Signing configured
@@ -298,11 +304,6 @@ jobs:
             const release_id = Number(process.env.RELEASE_ID);
             const tag = process.env.TAG;
             const assets = await github.paginate(github.rest.repos.listReleaseAssets, { owner, repo, release_id });
-            const sigs = assets.filter((a) => a.name.endsWith(".sig"));
-            if (sigs.length === 0) {
-              core.notice("no signed bundles (TAURI_SIGNING_PRIVATE_KEY unset): skipping latest.json");
-              return;
-            }
             // Bundle suffix → updater platform keys, as tauri-action names them.
             // Nightly builds skip RPM because RPM rejects `-` in SemVer prerelease versions.
             const nightly = tag.includes("-nightly.");
@@ -324,17 +325,35 @@ jobs:
               [/_windows_arm64_portable\.zip$/, ["windows-aarch64-portable"]],
               [/_windows_x64_portable\.zip$/, ["windows-x86_64-portable"]],
             ];
-            const platforms = {};
-            for (const sig of sigs) {
+            const sigs = assets.filter((asset) => asset.name.endsWith(".sig"));
+            const signedBundles = sigs.flatMap((sig) => {
               const bundle = sig.name.slice(0, -".sig".length);
               const kind = kinds.find(([re]) => re.test(bundle));
-              if (!kind) continue;
+              return kind ? [{ sig, bundle, keys: kind[1] }] : [];
+            });
+            if (signedBundles.length === 0) {
+              const message = "No signed app bundles: check TAURI_SIGNING_PRIVATE_KEY in the release environment.";
+              if (owner === "chenyuntaot" && repo === "open-merge") core.setFailed(message);
+              else core.notice(message + " Skipping latest.json.");
+              return;
+            }
+            const platforms = {};
+            const assetNames = new Set(assets.map((asset) => asset.name));
+            for (const { sig, bundle, keys } of signedBundles) {
+              if (!assetNames.has(bundle)) {
+                core.setFailed(`Missing release asset for ${sig.name}`);
+                return;
+              }
               const { data } = await github.rest.repos.getReleaseAsset({
                 owner, repo, asset_id: sig.id, headers: { accept: "application/octet-stream" },
               });
               const signature = Buffer.from(data).toString("utf8").trim();
+              if (!signature) {
+                core.setFailed(`Empty updater signature: ${sig.name}`);
+                return;
+              }
               const url = `https://github.com/${owner}/${repo}/releases/download/${tag}/${encodeURIComponent(bundle)}`;
-              for (const key of kind[1]) platforms[key] = { signature, url };
+              for (const key of keys) platforms[key] = { signature, url };
             }
             const missing = kinds.flatMap(([, keys]) => keys).filter((k) => !platforms[k]);
             if (missing.length) {

@@ -643,20 +643,18 @@ pub fn app_build_info(app: AppHandle) -> BuildInfo {
 }
 
 use ide_core::updates::UpdateInfo;
-pub use ide_core::updates::{UpdateChannel, UpdateCheck, UpdateSource, UpdateStatus};
+pub use ide_core::updates::{UpdateCheck, UpdateSource, UpdateStatus};
 
 pub(crate) fn update_endpoint_env() -> Option<String> {
     std::env::var("OPENIDEA_UPDATE_ENDPOINT").ok().filter(|s| !s.trim().is_empty())
 }
 
 /// Whether an update endpoint is configured: `plugins.updater.endpoints` in
-/// tauri.conf.json, or the `OPENIDEA_UPDATE_ENDPOINT` environment variable. Empty by
-/// default, and "Check for Updates…" is hidden then.
+/// tauri.conf.json, or the `OPENIDEA_UPDATE_ENDPOINT` environment variable.
+/// "Check for Updates…" is hidden when neither is set.
 pub fn updates_configured<R: tauri::Runtime>(app: &AppHandle<R>) -> bool {
     !config_endpoints(app).is_empty() || update_endpoint_env().is_some()
 }
-
-const CNB_ENDPOINT: &str = "https://cnb.cool/l0ng-ai/openidea/-/releases/latest/download/latest.json";
 
 fn config_endpoints<R: tauri::Runtime>(app: &AppHandle<R>) -> Vec<String> {
     app.config()
@@ -669,51 +667,11 @@ fn config_endpoints<R: tauri::Runtime>(app: &AppHandle<R>) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// The Stable channel's GitHub manifest, `plugins.updater.endpoints` of a stable build.
-const STABLE_ENDPOINT: &str = "https://github.com/l0ng-ai/openidea/releases/latest/download/latest.json";
-/// The Nightly channel's manifest, which `scripts/nightly-prepare.ts` writes into a nightly build.
-const NIGHTLY_ENDPOINT: &str = "https://github.com/l0ng-ai/openidea/releases/download/nightly/latest.json";
-
-/// The endpoints tried in order. The build's configured endpoint serves its own channel and
-/// the other channel's manifest is the official one. Stable tries `source` first and the other
-/// source when it fails or has no manifest; Nightly is on GitHub only, as the CNB mirror carries
-/// stable releases. Bundles of both channels are signed with one key, so any of them verifies.
-/// No configured endpoint (a build without updates) means no endpoint at all.
-fn source_endpoints(official: Vec<String>, channel: UpdateChannel, source: UpdateSource, version: &str) -> Vec<String> {
-    if official.is_empty() {
-        return official;
-    }
-    let github = if channel == UpdateChannel::of_version(version) {
-        official
-    } else {
-        vec![
-            match channel {
-                UpdateChannel::Stable => STABLE_ENDPOINT,
-                UpdateChannel::Nightly => NIGHTLY_ENDPOINT,
-            }
-            .to_string(),
-        ]
-    };
-    let mirror = vec![CNB_ENDPOINT.to_string()];
-    match (channel, source) {
-        (UpdateChannel::Nightly, _) => github,
-        (UpdateChannel::Stable, UpdateSource::Github) => [github, mirror].concat(),
-        (UpdateChannel::Stable, UpdateSource::Cnb) => [mirror, github].concat(),
-    }
-}
-
-/// `OPENIDEA_UPDATE_ENDPOINT` when set, which overrides both channels; else the endpoints of
-/// the configured channel and `source`.
-fn update_endpoints(app: &AppHandle, source: UpdateSource) -> Vec<String> {
-    use tauri::Manager;
+/// Use the configured release feed even when an older client requests the CNB source.
+fn update_endpoints(app: &AppHandle, _source: UpdateSource) -> Vec<String> {
     match update_endpoint_env() {
         Some(url) => vec![url],
-        None => source_endpoints(
-            config_endpoints(app),
-            crate::updates::configured_channel(&app.state::<AppState>()),
-            source,
-            env!("CARGO_PKG_VERSION"),
-        ),
+        None => config_endpoints(app),
     }
 }
 
@@ -1096,78 +1054,13 @@ mod tests {
         );
     }
 
-    /// Channel × source × build: a build's configured endpoint serves its own channel, the
-    /// other channel uses the official manifest, and only Stable has the CNB mirror.
     #[test]
-    fn endpoints_follow_the_channel_and_source() {
-        use UpdateChannel::{Nightly, Stable};
-        use UpdateSource::{Cnb, Github};
-        let stable_build = "0.1.57";
-        let nightly_build = "0.1.58-nightly.20261203";
-        let stable = || vec![STABLE_ENDPOINT.to_string()];
-        let nightly = || vec![NIGHTLY_ENDPOINT.to_string()];
-        let cnb = CNB_ENDPOINT.to_string();
-        for (official, version, channel, source, expected) in [
-            (stable(), stable_build, Stable, Github, vec![STABLE_ENDPOINT.into(), cnb.clone()]),
-            (stable(), stable_build, Stable, Cnb, vec![cnb.clone(), STABLE_ENDPOINT.into()]),
-            (stable(), stable_build, Nightly, Github, nightly()),
-            (stable(), stable_build, Nightly, Cnb, nightly()),
-            (nightly(), nightly_build, Nightly, Github, nightly()),
-            (nightly(), nightly_build, Nightly, Cnb, nightly()),
-            (nightly(), nightly_build, Stable, Github, vec![STABLE_ENDPOINT.into(), cnb.clone()]),
-            (nightly(), nightly_build, Stable, Cnb, vec![cnb.clone(), STABLE_ENDPOINT.into()]),
-        ] {
-            assert_eq!(
-                source_endpoints(official, channel, source, version),
-                expected,
-                "{version} on {channel:?} via {source:?}"
-            );
-        }
-    }
-
-    /// A fork's own endpoint keeps serving its own channel.
-    #[test]
-    fn a_custom_endpoint_serves_the_builds_own_channel() {
-        let custom = vec!["https://updates.example.test/latest.json".to_string()];
+    fn official_build_configures_only_the_openmerge_release_feed() {
+        let config: serde_json::Value = serde_json::from_str(include_str!("../../tauri.conf.json")).unwrap();
         assert_eq!(
-            source_endpoints(custom.clone(), UpdateChannel::Stable, UpdateSource::Github, "0.1.57")[0],
-            custom[0]
+            config["plugins"]["updater"]["endpoints"],
+            serde_json::json!(["https://github.com/chenyuntaot/open-merge/releases/latest/download/latest.json"]),
         );
-        assert_eq!(
-            source_endpoints(custom.clone(), UpdateChannel::Nightly, UpdateSource::Github, "0.1.58-nightly.1"),
-            custom
-        );
-    }
-
-    /// A build without an update endpoint stays without one on either channel.
-    #[test]
-    fn builds_without_updates_get_no_endpoint() {
-        for channel in [UpdateChannel::Stable, UpdateChannel::Nightly] {
-            for source in [UpdateSource::Github, UpdateSource::Cnb] {
-                for version in ["0.1.57", "0.1.58-nightly.20261203"] {
-                    assert!(source_endpoints(Vec::new(), channel, source, version).is_empty());
-                }
-            }
-        }
-    }
-
-    /// The constants are the URLs the release and nightly scripts publish to.
-    #[test]
-    fn channel_endpoints_match_the_build_configuration() {
-        assert!(include_str!("../../tauri.conf.json").contains(STABLE_ENDPOINT));
-        assert!(include_str!("../../../scripts/nightly-prepare.ts").contains(NIGHTLY_ENDPOINT));
-    }
-
-    /// Switching a nightly back to Stable does not downgrade it: the updater installs only a
-    /// higher SemVer, and a release sorts after all of its own nightlies.
-    #[test]
-    fn stable_does_not_downgrade_a_nightly() {
-        use semver::Version;
-        let nightly = Version::parse("0.1.57-nightly.20261130").unwrap();
-        assert!(Version::parse("0.1.56").unwrap() < nightly);
-        assert!(Version::parse("0.1.57").unwrap() > nightly);
-        assert!(Version::parse("0.1.57-nightly.20261130.2").unwrap() > nightly);
-        assert!(Version::parse("0.1.58-nightly.20261201").unwrap() > Version::parse("0.1.57").unwrap());
     }
 
     #[test]

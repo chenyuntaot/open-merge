@@ -7,8 +7,7 @@ on:
       tag:
         description: "Tag to release (e.g. v0.1.0); must already exist"
         required: true
-  # nightly.yml: a nightly is a prerelease whose notes start at the previous nightly, without the
-  # plugin index, the CNB mirror or the Homebrew cask.
+  # A nightly is a prerelease whose notes start at the previous nightly, without the plugin index.
   workflow_call:
     inputs:
       tag: { type: string, required: true }
@@ -111,7 +110,9 @@ jobs:
       contents: write
     needs: create-release
     name: Plugin index
-    environment: release
+    environment:
+      name: release
+      deployment: false
     runs-on: ubuntu-22.04
     env:
       NIGHTLY: ${{ inputs.nightly == true }}
@@ -166,6 +167,7 @@ jobs:
     permissions:
       contents: write
     needs: [create-release, binaries, plugins]
+    environment: release
     runs-on: ubuntu-latest
     steps:
       - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
@@ -176,19 +178,3 @@ jobs:
             await github.rest.repos.updateRelease({
               ...context.repo, release_id: Number(process.env.RELEASE_ID), draft: false,
             });
-
-  # The China mirror the updater's CNB source reads; a failure here leaves the GitHub release as is.
-  cnb-mirror:
-    needs: publish
-    if: ${{ !inputs.nightly }}
-    uses: ./.github/workflows/cnb-mirror.yml
-    with: { tag: "${{ inputs.tag || github.ref_name }}" }
-    secrets: inherit
-
-  # The cask in l0ng-ai/homebrew-tap; skipped for prereleases and without HOMEBREW_TAP_DEPLOY_KEY.
-  homebrew:
-    needs: publish
-    if: ${{ !inputs.nightly }}
-    uses: ./.github/workflows/homebrew.yml
-    with: { tag: "${{ inputs.tag || github.ref_name }}" }
-    secrets: inherit
