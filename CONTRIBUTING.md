@@ -1,11 +1,12 @@
-# Contributing to OpenIDEA
+# Contributing to OpenMerge
 
 These rules apply to everyone, and to any coding agent working on their behalf.
+See the [development setup](docs/en/contribute/setup.mdx) or [开发环境](docs/zh/contribute/setup.mdx) to build OpenMerge locally.
 Project layout, coding rules, commands, checks and the evidence a PR needs are in [AGENTS.md](AGENTS.md).
 
 ## Issues
 
-- One problem or request per issue. Use the issue forms.
+- One problem or request per issue. Use the [bug report](https://github.com/chenyuntaot/open-merge/issues/new?template=bug_report.yml) or [feature request](https://github.com/chenyuntaot/open-merge/issues/new?template=feature_request.yml) form. Report vulnerabilities through [SECURITY.md](SECURITY.md).
 - Bugs: steps that reproduce the problem from a fresh start. A minimal sample
   project is the fastest way to get a fix.
 - Features: state the problem and the acceptance criteria. A feature is ready to
@@ -21,7 +22,7 @@ Project layout, coding rules, commands, checks and the evidence a PR needs are i
 - Fix the cause, and check whether the same cause breaks anything nearby.
 - Keep the diff focused. Unrelated refactors go in their own PR.
 - Title: [Conventional Commits](https://www.conventionalcommits.org/), e.g.
-  `fix(editor): keep the caret visible after folding`.
+  `fix(vcs): keep selected lines after refreshing the diff`.
 - Fill in the template. Keep the description short and in plain words. If it
   doesn't fit in a few sentences, the PR is probably too big.
 - **How it was verified** is required: the commands you ran and their results,
@@ -41,4 +42,4 @@ Plugins live in their authors' repositories and
 are listed through [l0ng-ai/openidea-plugins](https://github.com/l0ng-ai/openidea-plugins);
 see [`plugins/README.md`](plugins/README.md) § 8.1.
 
-A check on each PR adds `needs-info` when the verification section is missing, or when the PR changes UI files and the section has neither a screenshot nor a recording nor "No visible change". It removes the label once that's fixed.
+The PR check annotates its run when verification is missing or when a UI change has no screenshot, recording, or explanation of why there is no visible change.

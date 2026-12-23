@@ -1,13 +1,12 @@
-# Security policy
+# OpenMerge security policy
 
 ## Reporting a vulnerability
 
 Please do not report security problems in public issues, pull requests or discussions.
 
 Report them privately through GitHub:
-[Report a vulnerability](https://github.com/l0ng-ai/openidea/security/advisories/new)
-(repository **Security** tab → **Report a vulnerability**). Only the maintainers can see
-the report.
+[Report a vulnerability](https://github.com/chenyuntaot/open-merge/security/advisories/new)
+(repository **Security** tab → **Report a vulnerability**). The report is visible to you and the maintainers.
 
 Include what you can of:
 

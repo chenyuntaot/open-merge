@@ -1,6 +1,6 @@
-# OpenIDEA — contributor guide
+# OpenMerge — contributor guide
 
-Rust + Tauri 2 desktop IDE with full-featured, multi-language code intelligence.
+Rust + Tauri 2 desktop Git client built on the OpenIDEA workbench.
 Visual style: rounded content islands on a grey frame, low-contrast greys, one cool accent;
 Islands Light is the default theme. `src/styles/tokens.css` is the source of truth for colours
 and metrics; `DESIGN.md` and `PRODUCT.md` describe the design system and who the product is for.

@@ -13,20 +13,23 @@
 </p>
 
 <p align="center">
+  <a href="https://chenyuntaot.github.io/openmerge-site/"><strong>官网</strong></a> ·
   <a href="https://github.com/chenyuntaot/open-merge/releases/latest"><strong>下载最新版</strong></a> ·
   <a href="#主要功能">主要功能</a> ·
-  <a href="#从源码运行">从源码运行</a>
+  <a href="#从源码运行">从源码运行</a> · <a href="CONTRIBUTING.md">贡献指南</a>
 </p>
 
 ## 下载安装
 
-在 [GitHub Releases](https://github.com/chenyuntaot/open-merge/releases) 的 **Assets** 中，按系统和处理器架构选择安装包。三个平台均提供 x64 和 ARM64 版本。
+在 [GitHub Releases](https://github.com/chenyuntaot/open-merge/releases) 的 **Assets** 中，按系统和处理器架构选择安装包。三个平台均提供 x64 和 ARM64 版本。提交、切换分支和推送等操作需要本机安装 [Git](https://git-scm.com/downloads)。
 
 | 系统    | 下载文件                                      |
 | ------- | --------------------------------------------- |
 | macOS   | `.dmg`                                        |
 | Windows | `-setup.exe`、`.msi` 或 `portable.zip` 便携版 |
 | Linux   | `.AppImage`、`.deb` 或 `.rpm`                 |
+
+如果你正在使用 v0.1.64，请从 GitHub Releases 手动安装首个支持应用内更新的版本。安装后即可在应用内检查后续更新。
 
 ## 主要功能
 

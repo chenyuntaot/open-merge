@@ -14,7 +14,8 @@ export const test = base.extend<{ workbench: Page }>({
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.stack ?? e.message));
     await page.goto("/");
-    await expect(page.getByRole("tree", { name: "Project" })).toBeVisible();
+    // A cold Vite server may still be compiling the workbench after navigation.
+    await expect(page.getByRole("tree", { name: "Project" })).toBeVisible({ timeout: 20_000 });
     await expect(page.getByRole("treeitem", { name: /acme-api/ })).toBeVisible();
     // The start-up splash swallows raw mouse presses until it has faded out.
     await expect(page.locator("#splash")).toHaveCount(0);

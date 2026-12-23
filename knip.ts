@@ -3,7 +3,13 @@ import type { KnipConfig } from "knip";
 const config: KnipConfig = {
   // Entries come from the Vite (index.html), Vitest, Playwright and package.json script plugins;
   // standalone browser fixtures are loaded by their own HTML pages.
-  entry: ["e2e/*.fixture.{ts,tsx}", "perf/**/*.fixture.{ts,tsx}"],
+  entry: [
+    "e2e/*.fixture.{ts,tsx}",
+    "perf/**/*.fixture.{ts,tsx}",
+    // Retained OpenIDEA entry points that are outside OpenMerge's startup manifest.
+    "src/editor/lsp/index.ts",
+    "src/features/{analysis,aspnet,color-preview,coverage,cucumber,deployment,django,graphql,http-client,jinja,logcat,perf,plots,plugins,profiler,pytest,python-packages,rails,run-anything,services,thymeleaf,whats-new}/index.ts",
+  ],
   project: [
     "src/**/*.{ts,tsx,css}",
     "!src/editor/core/cm/angular/parser.terms.ts",
@@ -22,7 +28,12 @@ const config: KnipConfig = {
   ignoreBinaries: ["rustfmt", "rustup", "composer", "make", "svn", "svnadmin", "p4"],
   // Referenced from src/styles/fonts.css by @font-face url(), which the CSS compiler below
   // does not see.
-  ignoreDependencies: ["@fontsource-variable/inter", "@fontsource-variable/jetbrains-mono"],
+  ignoreDependencies: [
+    "@fontsource-variable/inter",
+    "@fontsource-variable/jetbrains-mono",
+    // Invoked by the simple-git-hooks pre-commit command in package.json.
+    "lint-staged",
+  ],
   compilers: {
     // Fonts come in through `@import` in global.css; class references come through CSS Modules `composes`.
     css: (text: string) =>

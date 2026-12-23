@@ -238,8 +238,17 @@ fn eval_script(
         bind_natives(&ctx, snap, &flags)?;
         let program = program_js(snap, source);
         ctx.store_userdata(Rejections::default()).unwrap();
-        let evaled = ctx.eval::<Value, _>(program.as_str());
-        while evaled.is_ok() && !interrupted() && ctx.execute_pending_job() {}
+        let evaled = ctx.eval::<Value, _>(program.as_str()).and_then(|value| {
+            if !interrupted()
+                && let Err(job_error) = ctx.drain_jobs()
+            {
+                return Err(match job_error.into_value(&ctx) {
+                    Ok(exception) => ctx.throw(exception),
+                    Err(error) => error,
+                });
+            }
+            Ok(value)
+        });
         let rejections = ctx.remove_userdata::<Rejections>().unwrap().unwrap();
         // Checked again here: the interrupt handler does not run inside a native call.
         if cancel.is_cancelled() {

@@ -79,14 +79,15 @@ async function openHistory(target: string, selection = ["/repo\0tip"]) {
   await waitFor(() => expect(within(list).getAllByRole("option")).toHaveLength(2));
 }
 
-const panel = (id: string) => document.querySelector<HTMLElement>(`[data-panel][id="${id}"]`);
+const panelId = (id: string) => `${TAB}:${id}`;
+const panel = (id: string) => document.querySelector<HTMLElement>(`[data-panel][id="${panelId(id)}"]`);
 
 /** The panels of the group `id` sits in, and its orientation (`aria-orientation` of its separator). */
 function splitAround(id: string) {
   const group = panel(id)?.parentElement;
   const children = [...(group?.children ?? [])];
   return {
-    panels: children.filter((el) => el.hasAttribute("data-panel")).map((el) => el.id),
+    panels: children.filter((el) => el.hasAttribute("data-panel")).map((el) => el.id.slice(TAB.length + 1)),
     orientation: children.find((el) => el.getAttribute("role") === "separator")?.getAttribute("aria-orientation"),
   };
 }
@@ -172,7 +173,10 @@ describe("file history layout", () => {
 
   it("restores the sizes saved for the diff split", async () => {
     withPreview("right");
-    localStorage.setItem("openidea.vcs.fileHistoryDiffSplit.right", JSON.stringify({ history: 45, diff: 55 }));
+    localStorage.setItem(
+      "openidea.vcs.fileHistoryDiffSplit.right",
+      JSON.stringify({ [panelId("history")]: 45, [panelId("diff")]: 55 }),
+    );
     await openHistory("/repo/main.go");
     await waitFor(() => expect(panel("diff")!.style.flexGrow).toBe("55"));
   });

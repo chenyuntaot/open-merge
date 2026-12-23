@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { deferred } from "@/test/deferred";
 import { iconMarkup } from "@/ui";
 
 vi.mock("@/platform/ipc", async (importOriginal) => {
@@ -71,17 +72,18 @@ describe("Directory Mappings for a folder with both .git and .svn", () => {
         { root: "/p/legacy", kind: "git" },
       ],
     } as never);
+    const svnProbe = deferred<Awaited<ReturnType<typeof commands.fsEntryKind>>>();
     vi.mocked(commands.fsEntryKind).mockImplementation(async (path: string) =>
-      path === "/p/legacy/.svn"
-        ? { status: "ok", data: "dir" }
-        : { status: "error", error: { kind: "notFound" } as never },
+      path === "/p/legacy/.svn" ? svnProbe.promise : { status: "error", error: { kind: "notFound" } as never },
     );
     const Mappings = VCS_PAGES.find((page) => page.id === "vcs.mappings")!.component!;
     render(<Mappings />);
     const vcs = await screen.findByRole("button", { name: "VCS of legacy" });
     fireEvent.click(vcs);
+    svnProbe.resolve({ status: "ok", data: "dir" });
+    const subversion = await screen.findByRole("option", { name: "Subversion" });
     expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["Git", "Subversion"]);
-    fireEvent.click(screen.getByRole("option", { name: "Subversion" }));
+    fireEvent.click(subversion);
     expect(staged()?.excluded).toEqual(["legacy"]);
     // Still a mapped root, now Subversion's, and not removable from the list.
     expect(screen.queryByText("Unregistered roots")).toBeNull();

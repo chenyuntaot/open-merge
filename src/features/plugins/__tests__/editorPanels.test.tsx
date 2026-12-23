@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, waitFor } from "@testing-library/react";
 import { javascript } from "@codemirror/lang-javascript";
-import { codeFolding, foldEffect, syntaxHighlighting, unfoldEffect } from "@codemirror/language";
+import { codeFolding, foldEffect, forceParsing, syntaxHighlighting, unfoldEffect } from "@codemirror/language";
 import { Compartment, EditorSelection, EditorState, StateEffect } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import type { Diagnostic, LineHunk, PluginInfo } from "@/bindings";
@@ -295,6 +295,7 @@ describe("PanelEditor", () => {
 
   it("reports the target, read-only text and per-line highlights in UTF-16 columns", async () => {
     const { view, handle } = editorView('const a = "é😀";\n/* one\ntwo */ let b');
+    expect(forceParsing(view, view.state.doc.length, 1000)).toBe(true);
     const panel = new PanelEditor();
     const events: FrameEditorEvent[] = [];
     panel.subscribe((e) => events.push(e));

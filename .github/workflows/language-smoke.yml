@@ -8,13 +8,15 @@ name: Language smoke
 # (Run, Run tests, the test tree, Rerun Failed Tests): smoke/run.test.ts; and debugging its
 # entry point with the debugger the IDE installs (breakpoint, frames, variables, evaluate,
 # Step Over, Resume): smoke/debug.test.ts.
+# Run manually, or opt a PR in with the language-smoke label.
 # The paths below and the Changes step's patterns must cover every file the smoke loads and
 # every crate it runs: scripts/smoke-paths.test.ts checks them (`node scripts/smoke-paths.ts
 # [file…]` lists what they miss, or the languages a change runs).
 on:
-  push:
+  pull_request:
     branches: [main]
-    paths: &paths
+    types: [labeled, synchronize]
+    paths:
       - "crates/**"
       - "languages/**"
       - "fixtures/**"
@@ -54,6 +56,7 @@ on:
       - "src/styles/tokens.css"
       - "src/test/setup.ts"
       - "src/assets/openidea-logo.svg"
+      - "src/assets/openmerge-icon.png"
       - "smoke/**"
       - "vite.config.ts"
       - "tsconfig.json"
@@ -63,18 +66,14 @@ on:
       - "patches/**"
       - ".github/workflows/language-smoke.yml"
       - ".github/tool-versions.env"
-  pull_request:
-    branches: [main]
-    types: [opened, synchronize, reopened]
-    paths: *paths
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: language-smoke-${{ github.ref }}
-  # A new push supersedes a PR's run; on main every merge runs to the end (and saves the cache).
+  group: language-smoke-${{ github.event.action == 'labeled' && github.event.label.name != 'language-smoke' && github.run_id || github.ref }}
+  # A new push to an opted-in PR supersedes its previous run.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -84,9 +83,13 @@ env:
 jobs:
   # The languages a pull request can affect: a change to one language's fixture, definition or
   # JDT LS bundle runs that language; crates the smoke doesn't exercise and other crates' tests
-  # run none; anything else runs them all. Pushes and manual runs always run them all.
+  # run none; anything else runs them all. Manual dispatch runs all languages.
   changes:
     name: Changes
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.event.label.name == 'language-smoke' ||
+      (github.event.action == 'synchronize' && contains(github.event.pull_request.labels.*.name, 'language-smoke'))
     # Self-hosted runners (scripts/selfhost-runner) only for trusted events, and only while the
     # SELFHOSTED_RUNNERS repository variable is 'true': runs-on cannot fall back when none is online.
     runs-on: ${{ vars.SELFHOSTED_RUNNERS == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted", "openidea-selfhosted"]') || 'ubuntu-latest' }}
@@ -129,7 +132,7 @@ jobs:
           # runs in the default English locale).
           unused='^(crates/(ide-agent|ide-analysis|ide-cli|ide-clipboard|ide-coverage|ide-db|ide-docker|ide-fonts|ide-github|ide-mcp|ide-notebook|ide-profiler|ide-scaffold|ide-spell|ide-ssh|ide-vcs|ide-web)/|src/platform/locales/text/)'
           # The workflow's paths, less those handled per language below.
-          smoke='^(crates/|Cargo\.(toml|lock)$|src/features/(run|debugger|build|build-tools)/|src/platform/|src/workbench/|src/ui/|src/editor/(api|gradleCatalogGate|navigationProviders|refactorProviders|relatedProviders|sqlEditorLanguage|core/cm/(cornerInset|iconArea|inlineBg|lineNumberOptions|localAppearance)|lsp/(availability|diagnostics|files|hint|lsp|positions|snippet|unresolvedTypes))\.ts$|src/bindings\.ts$|src/styles/tokens\.css$|src/test/setup\.ts$|src/assets/openidea-logo\.svg$|smoke/|vite\.config\.ts$|tsconfig\.json$|package\.json$|pnpm-(lock|workspace)\.yaml$|patches/|\.github/workflows/language-smoke\.yml$|\.github/tool-versions\.env$)'
+          smoke='^(crates/|Cargo\.(toml|lock)$|src/features/(run|debugger|build|build-tools)/|src/platform/|src/workbench/|src/ui/|src/editor/(api|gradleCatalogGate|navigationProviders|refactorProviders|relatedProviders|sqlEditorLanguage|core/cm/(cornerInset|iconArea|inlineBg|lineNumberOptions|localAppearance)|lsp/(availability|diagnostics|files|hint|lsp|positions|snippet|unresolvedTypes))\.ts$|src/bindings\.ts$|src/styles/tokens\.css$|src/test/setup\.ts$|src/assets/(openidea-logo\.svg|openmerge-icon\.png)$|smoke/|vite\.config\.ts$|tsconfig\.json$|package\.json$|pnpm-(lock|workspace)\.yaml$|patches/|\.github/workflows/language-smoke\.yml$|\.github/tool-versions\.env$)'
           langs=""
           while read -r f; do
             case "$f" in

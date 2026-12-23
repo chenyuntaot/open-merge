@@ -45,7 +45,6 @@
   background: transparent;
   color: var(--fg-muted);
   font: inherit;
-  cursor: pointer;
 }
 .branchRail {
   width: 22px;

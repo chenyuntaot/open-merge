@@ -447,18 +447,19 @@ describe("main menu presentation", () => {
         <MainMenu />
       </>,
     );
-    await screen.findByRole("menubar");
+    const file = await titles().findByRole("menuitem", { name: "File" });
+    const edit = await titles().findByRole("menuitem", { name: "Edit" });
     const editor = screen.getByRole("button", { name: "Editor" });
     editor.focus();
     alt();
-    expect(titles().getByRole("menuitem", { name: "File" })).toHaveFocus();
+    expect(file).toHaveFocus();
     expect(screen.queryByRole("menu")).toBeNull();
     fireEvent.keyDown(document.activeElement!, { key: "ArrowLeft" });
-    expect(titles().getByRole("menuitem", { name: "Edit" })).toHaveFocus();
+    expect(edit).toHaveFocus();
     fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
     expect(await screen.findByRole("menu", { name: "Edit" })).toBeInTheDocument();
     fireEvent.keyDown(document.activeElement!, { key: "Escape" });
-    expect(titles().getByRole("menuitem", { name: "Edit" })).toHaveFocus();
+    expect(edit).toHaveFocus();
     fireEvent.keyDown(document.activeElement!, { key: "Escape" });
     expect(editor).toHaveFocus();
   });
@@ -471,11 +472,11 @@ describe("main menu presentation", () => {
         <MainMenu />
       </>,
     );
-    await screen.findByRole("menubar");
+    const file = await titles().findByRole("menuitem", { name: "File" });
     const editor = screen.getByRole("button", { name: "Editor" });
     editor.focus();
     alt();
-    expect(titles().getByRole("menuitem", { name: "File" })).toHaveFocus();
+    expect(file).toHaveFocus();
     alt();
     expect(editor).toHaveFocus();
     alt();

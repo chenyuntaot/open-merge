@@ -35,7 +35,6 @@ const updateListeners = new Map<string, (event: { update: UpdateInfo }) => void>
 const appRestart = vi.fn(async () => null);
 const cancelRequest = vi.fn(async () => null);
 const appBuildInfo = vi.fn(async () => ({ version: "0.1.21" }));
-const settingsSet = vi.fn(async () => ({ status: "ok", data: { general: {}, appearance: {} } }));
 const undoRecord = vi.fn();
 const recordInstalledUpdate = vi.fn((_version: string, _notes: string | null) => undoRecord);
 
@@ -60,7 +59,6 @@ vi.mock("@/platform/ipc", async (orig) => {
       appRestart,
       cancelRequest,
       appBuildInfo,
-      settingsSet,
     },
   };
 });
@@ -208,27 +206,6 @@ describe("Install and Restart", () => {
     expect(notes.at(-1)).toMatchObject({ level: "info", title: "Update cancelled", key: UPDATE_KEY });
     expect(appRestart).not.toHaveBeenCalled();
     expect(undoRecord).toHaveBeenCalledTimes(2);
-  });
-
-  it.each([
-    ["a failed", "unavailable", "github", "CNB", "cnb"],
-    ["a failed", "unavailable", "cnb", "GitHub", "github"],
-    ["a cancelled (likely slow)", "cancelled", "cnb", "GitHub", "github"],
-  ])("offers %s download from %s again from the other source", async (_case, kind, from, label, to) => {
-    useProject.setState({ settings: { general: { updateSource: from }, appearance: {} } as unknown as Settings });
-    const first = installUpdate("0.1.22");
-    install.resolve({ status: "error", error: { kind, message: kind } });
-    await first;
-    const action = notes.at(-1)!.actions!.at(-1)!;
-    expect(action.label).toBe(`Retry with ${label}`);
-
-    install = deferred();
-    action.run();
-    await tick();
-    expect(settingsSet).toHaveBeenCalledWith("global", "general.updateSource", JSON.stringify(to));
-    expect(appInstallUpdate.mock.calls.at(-1)![0]).toBe(to);
-    install.resolve(ok(null));
-    await tick();
   });
 });
 
@@ -468,26 +445,22 @@ describe("updateSource", () => {
     useProject.setState({ settings: { general: { updateSource }, appearance: { locale } } as unknown as Settings });
 
   it.each([
-    ["auto", "zh", "cnb"],
-    ["auto", "zh-CN", "cnb"],
-    ["auto", "en", "github"],
-    ["auto", "ko", "github"],
-    [undefined, "zh", "cnb"],
+    ["auto", "zh", "github"],
+    [undefined, "zh", "github"],
     ["github", "zh", "github"],
-    ["cnb", "en", "cnb"],
-    ["bogus", "en", "github"],
+    ["cnb", "en", "github"],
   ])("%s with the %s UI uses %s", (setting, locale, expected) => {
     withSettings(setting, locale);
     expect(updateSource()).toBe(expected);
   });
 
-  it("is passed to the check and the install", async () => {
+  it("checks and installs from GitHub with a saved CNB preference", async () => {
     withSettings("cnb", "en");
     void checkForUpdates();
-    expect(appCheckUpdate).toHaveBeenCalledWith("cnb");
+    expect(appCheckUpdate).toHaveBeenCalledWith("github");
     check.resolve(ok({ enabled: true, update: null }));
     void installUpdate("0.1.22");
-    expect(appInstallUpdate.mock.calls.at(-1)![0]).toBe("cnb");
+    expect(appInstallUpdate.mock.calls.at(-1)![0]).toBe("github");
     install.resolve(ok(null));
     await tick();
   });
