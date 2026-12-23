@@ -1018,7 +1018,7 @@ vcs_block_history_summary                    always             project_host bin
 vcs_branch_info                              always             project_host bindings async
 vcs_branches                                 always             project_host bindings async
 vcs_changelists_load                         always             project_host bindings async
-vcs_changelists_save                         trusted            project_host bindings sync
+vcs_changelists_save                         trusted            project_host bindings async
 vcs_check_incoming                           trusted            project_host bindings async
 vcs_checkout                                 trusted            project_host bindings async
 vcs_checkout_affected_files                  trusted            project_host bindings async

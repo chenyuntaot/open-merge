@@ -1,13 +1,11 @@
 name: PR check
 on:
-  # pull_request_target so the check can label PRs from forks. It never checks out
-  # or runs PR code: it only reads the PR title, description and changed file names.
-  pull_request_target:
+  # Reviewing the description and changed file names only needs read access.
+  pull_request:
     types: [opened, edited, reopened, ready_for_review, synchronize]
 
 permissions:
-  issues: write
-  pull-requests: write
+  pull-requests: read
 
 concurrency:
   group: pr-check-${{ github.event.pull_request.number }}
@@ -22,8 +20,6 @@ jobs:
         with:
           script: |
             const pr = context.payload.pull_request;
-            const LABEL = 'needs-info';
-            const MARKER = '<!-- pr-check -->';
             const body = (pr.body || '').replace(/<!--[\s\S]*?-->/g, '');
             const problems = [];
 
@@ -33,7 +29,6 @@ jobs:
             }
 
             const { owner, repo } = context.repo;
-            const issue_number = pr.number;
 
             if (verified && verified[1].trim()) {
               const section = verified[1];
@@ -41,7 +36,7 @@ jobs:
                 /!\[[^\]]*\]\(|<img\b|<video\b|github\.com\/user-attachments\/|https?:\/\/\S+\.(png|jpe?g|gif|webp|mp4|mov|webm)\b/i.test(section);
               const optedOut = /no visible change/i.test(section);
               if (!hasMedia && !optedOut) {
-                const files = await github.paginate(github.rest.pulls.listFiles, { owner, repo, pull_number: issue_number, per_page: 100 });
+                const files = await github.paginate(github.rest.pulls.listFiles, { owner, repo, pull_number: pr.number, per_page: 100 });
                 const ui = files
                   .filter(f => f.status !== 'removed')
                   .map(f => f.filename)
@@ -52,27 +47,4 @@ jobs:
                 }
               }
             }
-            const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number });
-            const existing = comments.find(c => c.user.type === 'Bot' && c.body.includes(MARKER));
-            const labeled = pr.labels.some(l => l.name === LABEL);
-
-            if (problems.length) {
-              const text = `${MARKER}\nThanks for the PR. Before review, please update the description (see [CONTRIBUTING.md](https://github.com/${owner}/${repo}/blob/main/CONTRIBUTING.md)):\n\n${problems.map(p => `- ${p}`).join('\n')}\n\nThis check reruns when you edit the description.`;
-              if (existing) {
-                await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body: text });
-              } else {
-                await github.rest.issues.createComment({ owner, repo, issue_number, body: text });
-              }
-              if (!labeled) {
-                await github.rest.issues.addLabels({ owner, repo, issue_number, labels: [LABEL] });
-              }
-              return;
-            }
-
-            // Only undo what this check did: the label is cleared only when our comment exists.
-            if (existing) {
-              await github.rest.issues.deleteComment({ owner, repo, comment_id: existing.id });
-              if (labeled) {
-                await github.rest.issues.removeLabel({ owner, repo, issue_number, name: LABEL }).catch(() => {});
-              }
-            }
+            for (const problem of problems) core.warning(problem);

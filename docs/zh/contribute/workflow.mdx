@@ -58,7 +58,7 @@ description: "issue 如何分流、PR 需要包含什么、验证说明如何检
 
 随功能一起删除的 UI、只改文案或不涉及界面的改动不需要截图，写上 "No visible change" 并说明你检查了什么即可。各类改动需要的证据（先失败后通过的测试、冒烟输出、性能前后数据、只涉及某个平台时的实机日志等）见 [`AGENTS.md`](https://github.com/chenyuntaot/open-merge/blob/main/AGENTS.md#issues--prs)。
 
-仓库的 Actions 策略启用 PR 检查后，工作流 `.github/workflows/pr-check.yml` 会在 PR 创建或编辑时读取描述。如果 **How it was verified** 缺失或为空，或者 PR 改了 UI 文件（`src/` 下的 `.tsx` 或 `.css`，测试除外）而这一节既没有截图或录屏、也没写 "No visible change"，它会留言并打上 `needs-info`；补全后会删掉自己的留言并移除标签。它只读标题、描述和改动的文件名，不会检出或运行你的代码。
+PR 标记为可审查后，工作流会读取 PR 描述和改动的文件列表。如果 **How it was verified** 缺失或为空，或者界面改动缺少截图、录屏或无可见变化的说明，它会在检查记录中显示警告。
 
 ### 要跑的检查
 

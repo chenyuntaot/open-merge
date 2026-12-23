@@ -42,4 +42,4 @@ Plugins live in their authors' repositories and
 are listed through [l0ng-ai/openidea-plugins](https://github.com/l0ng-ai/openidea-plugins);
 see [`plugins/README.md`](plugins/README.md) § 8.1.
 
-When the repository allows the PR check workflow, it adds `needs-info` when the verification section is missing, or when the PR changes UI files and the section has neither a screenshot nor a recording nor "No visible change". It removes the label once that's fixed.
+The PR check annotates its run when verification is missing or when a UI change has no screenshot, recording, or explanation of why there is no visible change.

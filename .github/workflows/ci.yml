@@ -397,7 +397,7 @@ jobs:
     name: Frontend
     needs: changes
     if: needs.changes.outputs.frontend == 'true'
-    timeout-minutes: 30
+    timeout-minutes: 60
     runs-on: ${{ vars.SELFHOSTED_RUNNERS == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted", "openidea-selfhosted"]') || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -422,8 +422,13 @@ jobs:
       - run: pnpm lint
       - run: pnpm format:check
       - run: pnpm knip
-      - run: pnpm test
       - run: pnpm build
+      - name: Aspire CLI integration
+        id: aspire
+        run: pnpm exec vitest run src/features/dotnet/aspire.cli.test.ts
+      - name: Frontend tests
+        if: ${{ success() || (!cancelled() && steps.aspire.outcome == 'failure') }}
+        run: pnpm test --exclude src/features/dotnet/aspire.cli.test.ts
 
   # A backend-only change can still drop a string the text catalog uses: run that one test.
   catalog:

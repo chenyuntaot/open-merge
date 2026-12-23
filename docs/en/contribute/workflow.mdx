@@ -62,7 +62,7 @@ This section is required. Include:
 
 Screenshots are not needed for UI that goes away with a removed feature, copy-only changes or non-visual changes; write "No visible change" and say what you checked instead. [`AGENTS.md`](https://github.com/chenyuntaot/open-merge/blob/main/AGENTS.md#issues--prs) lists the evidence for each kind of change: failing-then-passing tests, smoke output, before/after performance numbers, real-machine logs for platform-only changes, and so on.
 
-When enabled in the repository Actions policy, `.github/workflows/pr-check.yml` reads each PR's description when it is opened or edited. If **How it was verified** is missing or empty, or the PR changes UI files (`.tsx` or `.css` under `src/`, tests excluded) and the section has no screenshot or recording and doesn't say "No visible change", it comments and adds `needs-info`; once you fix it, it removes its comment and the label. It reads the title, the description and the list of changed file names, never your code.
+The PR check reads each ready PR’s description and the list of changed files. It adds a warning to the check run if **How it was verified** is missing or empty, or if a UI change has no screenshot, recording, or explanation of why there is no visible change.
 
 ### Checks to run
 
