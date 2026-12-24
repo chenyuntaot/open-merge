@@ -109,7 +109,7 @@ jobs:
         if: steps.signing.outputs.updater == 'true'
         run: pnpm exec tauri build --no-bundle --target ${{ matrix.target }}
       - name: Verify arm64 app binary
-        run: xcrun lipo -verify_arch arm64 target/aarch64-apple-darwin/release/openmerge
+        run: xcrun lipo target/aarch64-apple-darwin/release/openmerge -verify_arch arm64
       - name: Bundle and sign
         if: steps.signing.outputs.updater == 'true'
         uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0.6.2
