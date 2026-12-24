@@ -1,7 +1,5 @@
 name: Release
 on:
-  push:
-    tags: ["v*"]
   workflow_dispatch:
     inputs:
       tag:
@@ -62,29 +60,22 @@ jobs:
         with:
           script: |
             const tag = process.env.TAG;
+            if (tag !== "v0.1.65") throw new Error("Recovery requires v0.1.65");
             const { owner, repo } = context.repo;
             const releases = await github.paginate(github.rest.repos.listReleases, { owner, repo });
             const existing = releases.find((r) => r.tag_name === tag);
             if (existing) {
-              if (!existing.draft) core.setFailed(`release ${tag} is already published`);
+              if (!existing.draft) throw new Error(`release ${tag} is already published`);
+              const assets = await github.paginate(github.rest.repos.listReleaseAssets, {
+                owner, repo, release_id: existing.id,
+              });
+              if (!assets.some(a => a.name === "openidea-server-macos-x86_64.gz.sig" && a.size > 0)) {
+                throw new Error("The signed macOS x64 server from the preceding recovery is required");
+              }
               core.setOutput("id", existing.id);
               return;
             }
-            // Prereleases are skipped: the notes span stable release to stable release. A
-            // nightly's span from the newest published release, nightly or stable (not the
-            // rolling `nightly` release, which only holds the channel's manifest).
-            const nightly = process.env.NIGHTLY === "true";
-            const previous = releases.find(
-              (r) => !r.draft && r.tag_name !== "nightly" && (nightly || !r.prerelease),
-            );
-            const { data: notes } = await github.rest.repos.generateReleaseNotes({
-              owner, repo, tag_name: tag, previous_tag_name: previous?.tag_name,
-            });
-            const { data } = await github.rest.repos.createRelease({
-              owner, repo, tag_name: tag, name: `OpenMerge ${tag}`,
-              draft: true, prerelease: tag.includes("-"), body: notes.body,
-            });
-            core.setOutput("id", data.id);
+            throw new Error("The existing v0.1.65 draft is required");
 
   binaries:
     permissions:
