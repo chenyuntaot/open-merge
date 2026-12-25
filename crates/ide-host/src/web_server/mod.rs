@@ -262,7 +262,7 @@ pub async fn start(config: WebServerConfig, base: PathBuf) -> IdeResult<RunningW
 
     let hub = Arc::new(WebEventHub::default());
     let sink_hub = hub.clone();
-    let host = Arc::new(Host::new(HostConfig {
+    let host = Arc::new(Host::open_merge(HostConfig {
         config_dir: config_dir.clone(),
         local_data_dir: data_dir.clone(),
         data_dir,

@@ -457,7 +457,7 @@ pub struct LspManager {
     java_workspace_members: RwLock<Vec<PathBuf>>,
     languages: Arc<LanguageRegistry>,
     sink: SharedSink,
-    launcher: Arc<dyn Launcher>,
+    launcher: Option<Arc<dyn Launcher>>,
     runtime: tokio::runtime::Handle,
     servers: Mutex<Vec<Arc<Server>>>,
     docs: Mutex<HashMap<DocId, DocState>>,
@@ -794,12 +794,36 @@ impl LspManager {
         Self::with_launcher(project_root, languages, sink, Arc::new(ProcessLauncher))
     }
 
+    /// A permanently inactive manager for hosts that only need the document APIs.
+    pub fn disabled(
+        project_root: PathBuf,
+        languages: Arc<LanguageRegistry>,
+        sink: SharedSink,
+        runtime: tokio::runtime::Handle,
+    ) -> Arc<Self> {
+        Self::create(project_root, languages, sink, None, runtime)
+    }
+
+    pub fn enabled(&self) -> bool {
+        self.launcher.is_some()
+    }
+
     /// Like [`LspManager::new`] with a custom way of starting servers (tests, remote setups).
     pub fn with_launcher(
         project_root: PathBuf,
         languages: Arc<LanguageRegistry>,
         sink: SharedSink,
         launcher: Arc<dyn Launcher>,
+    ) -> Arc<Self> {
+        Self::create(project_root, languages, sink, Some(launcher), runtime_handle())
+    }
+
+    fn create(
+        project_root: PathBuf,
+        languages: Arc<LanguageRegistry>,
+        sink: SharedSink,
+        launcher: Option<Arc<dyn Launcher>>,
+        runtime: tokio::runtime::Handle,
     ) -> Arc<Self> {
         Arc::<Self>::new_cyclic(|me| Self {
             me: me.clone(),
@@ -823,8 +847,9 @@ impl LspManager {
                     }
                 })
             },
+            execution_allowed: AtomicBool::new(launcher.is_some()),
             launcher,
-            runtime: runtime_handle(),
+            runtime,
             servers: Mutex::new(Vec::new()),
             docs: Mutex::new(HashMap::new()),
             swapped: Mutex::new(HashMap::new()),
@@ -845,7 +870,6 @@ impl LspManager {
             java_build_coordinator: RwLock::new(Arc::default()),
             reconfigure_lock: tokio::sync::Mutex::new(()),
             shutting_down: AtomicBool::new(false),
-            execution_allowed: AtomicBool::new(true),
             java_usages_warned: AtomicBool::new(false),
             debug_servers: Mutex::new(HashMap::new()),
             configuration_cache: Arc::new(Mutex::new(Default::default())),
@@ -1227,6 +1251,9 @@ impl LspManager {
     /// only files below one, and stands in for no other. One that a server before
     /// it `replaces` is left out while that server serves the file.
     fn servers_for(&self, language: &LanguageId, path: &Path) -> Vec<Arc<Server>> {
+        if !self.enabled() {
+            return Vec::new();
+        }
         let mut out = self.declared_servers_for(language, path, true);
         let path = &*self.in_project_spelling(path);
         for server in self.servers.lock().iter().filter(|s| s.config.dynamic_documents && path.starts_with(&s.root)) {
@@ -1521,6 +1548,7 @@ impl LspManager {
     }
 
     async fn run_instance(self: Arc<Self>, server: Arc<Server>, generation: u64) {
+        let Some(launcher) = self.launcher.clone() else { return };
         let Some(cancel) = server.starting_status(generation, &self.sink) else { return };
         let registration = if is_local_jdtls(&server.config) {
             let coordinator = self.java_build_coordinator.read().clone();
@@ -1554,7 +1582,7 @@ impl LspManager {
             tail.set_effective_config(generation, cfg.clone());
             let prepare = me.prepare_hook.read().clone();
             if !launch_cancel.is_cancelled()
-                && me.launcher.available(&cfg, &tail.root)
+                && launcher.available(&cfg, &tail.root)
                 && let Some(prepare) = prepare
             {
                 prepare(&cfg, &tail.root, &launch_cancel);
@@ -1564,7 +1592,7 @@ impl LspManager {
             let root = tail.root.clone();
             if let Some(message) = &cfg.launch_error {
                 // A missing binary still asks to be installed first.
-                let missing = !me.launcher.available(&cfg, &root);
+                let missing = !launcher.available(&cfg, &root);
                 return Err(if missing { LaunchError::Missing } else { LaunchError::Config(message.clone()) });
             }
             if cfg.name == "java-analyzer" && root == me.project_root && tail.java_workspace_folders.is_none() {
@@ -1576,7 +1604,7 @@ impl LspManager {
             if !me.execution_allowed.load(Ordering::Acquire) || launch_cancel.is_cancelled() {
                 return Err(LaunchError::Config("Project is in Restricted Mode".into()));
             }
-            me.launcher.launch_resolved(
+            launcher.launch_resolved(
                 &cfg,
                 &root,
                 handler,
@@ -1954,6 +1982,9 @@ impl LspManager {
 
     // ---- document sync (driven by ide-workspace's DocumentObserver) ----
     pub fn did_open(&self, doc: DocId, path: &Path, language: &LanguageId, version: u32, text: &str) {
+        if !self.enabled() {
+            return;
+        }
         let _gate = self.injections.gate.lock();
         if self.docs.lock().contains_key(&doc) {
             self.close_injections(doc);
@@ -1984,6 +2015,9 @@ impl LspManager {
         text: &str,
         provider: Option<ide_core::ServerId>,
     ) {
+        if !self.enabled() {
+            return;
+        }
         let _gate = self.injections.gate.lock();
         if self.docs.lock().contains_key(&doc) {
             self.close_injections(doc);
@@ -5952,6 +5986,9 @@ impl LspManager {
     /// A change of `settings` alone reaches a running server without a restart.
     /// Servers no longer enabled stop; newly enabled ones attach to open documents.
     pub fn set_execution_allowed(&self, allowed: bool) {
+        if !self.enabled() {
+            return;
+        }
         let previous = self.execution_allowed.swap(allowed, Ordering::AcqRel);
         if !allowed {
             self.go_mod_queries.lock().cancel_all();
@@ -5973,6 +6010,9 @@ impl LspManager {
 
     /// [`Self::reconfigure`] on the manager's runtime, for callers outside one (file watchers).
     pub fn reconfigure_soon(self: &Arc<Self>) {
+        if !self.enabled() {
+            return;
+        }
         let me = self.clone();
         self.runtime.spawn(async move { me.reconfigure().await });
     }

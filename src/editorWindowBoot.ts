@@ -10,7 +10,7 @@ import { activateList } from "./windowBoot";
 
 /**
  * Lightweight editor window of project window `parent`: one file or agent conversation, sharing
- * the parent's documents, language servers and agents, with no workbench chrome.
+ * the parent's documents and agents, with no workbench chrome.
  */
 export function bootEditorWindow(parent: string): ComponentType {
   activateList("editor window", [

@@ -217,7 +217,10 @@ impl LspManager {
             let manager = self.clone();
             let probe = analyzer.clone();
             let available = tokio::task::spawn_blocking(move || {
-                manager.launcher.available(&manager.configured(&probe), &probe.root)
+                manager
+                    .launcher
+                    .as_ref()
+                    .is_some_and(|launcher| launcher.available(&manager.configured(&probe), &probe.root))
             })
             .await
             .map_err(|e| IdeError::internal(e.to_string()))?;

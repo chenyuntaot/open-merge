@@ -21,6 +21,25 @@ use std::time::{Duration, Instant};
 
 const WINDOW: &str = "main";
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn open_merge_keeps_language_servers_off_after_trusting_a_rust_project() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = dunce::canonicalize(tmp.path()).unwrap().join("rust-app");
+    copy_dir(&fixture_dir("rust-app"), &root);
+    let host = Host::open_merge(common::host_config(&tmp.path().join("host")));
+    host.global_settings
+        .set(ide_workspace::settings::SettingsScope::Global, "languageServers.rust-analyzer.enabled", true.into())
+        .unwrap();
+    host.open_project(WINDOW, &root).unwrap();
+    host.set_project_trust(&root, true, false).await.unwrap();
+    let doc = ops::doc::doc_open(&host, WINDOW, root.join("src/main.rs")).await.unwrap();
+    assert_eq!(doc.language.as_str(), "rust");
+    assert!(!doc.read_only);
+    assert!(ops::lsp::lsp_document_servers(&host, WINDOW, doc.id).unwrap().is_empty());
+    assert!(ops::lsp::lsp_servers(&host, WINDOW).unwrap().is_empty());
+    host.close_project(WINDOW);
+}
+
 /// `word` on the first line of `file` that contains `line`.
 #[derive(Clone, Copy, Debug)]
 struct At {

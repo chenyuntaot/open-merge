@@ -707,6 +707,9 @@ impl LspManager {
     /// Start Java in trusted build-root projects during idle startup, so configuration
     /// navigation can warm after import even when no Java editor has been opened.
     pub fn prewarm_java_configuration(self: &Arc<Self>) {
+        if !self.enabled() {
+            return;
+        }
         let weak = Arc::downgrade(self);
         self.runtime.spawn(async move {
             tokio::time::sleep(Duration::from_secs(2)).await;

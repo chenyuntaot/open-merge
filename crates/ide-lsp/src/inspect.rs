@@ -110,6 +110,7 @@ impl LspManager {
     /// for `path` (by file name). Missing servers are not started, so a batch
     /// run doesn't prompt to install every language it meets.
     pub fn serves_path(&self, path: &Path) -> bool {
+        let Some(launcher) = &self.launcher else { return false };
         let path = &*self.in_project_spelling(path);
         let lang = self.languages.detect(path, None);
         let arduino = if lang.as_str() == "arduino" {
@@ -120,7 +121,7 @@ impl LspManager {
         if let Some(servers) = arduino {
             return servers.iter().any(|server| {
                 let cfg = self.configured(server);
-                cfg.launch_error.is_none() && self.launcher.available(&cfg, &server.root)
+                cfg.launch_error.is_none() && launcher.available(&cfg, &server.root)
             });
         }
         self.language_servers(&lang).iter().any(|ls| {
@@ -131,7 +132,7 @@ impl LspManager {
             if let Some(hook) = self.config_hook.read().clone() {
                 hook(&mut cfg, &self.project_root);
             }
-            cfg.launch_error.is_none() && self.launcher.available(&cfg, &self.project_root)
+            cfg.launch_error.is_none() && launcher.available(&cfg, &self.project_root)
         })
     }
 
@@ -253,6 +254,9 @@ impl LspManager {
         text: &str,
         cancel: &CancellationToken,
     ) -> IdeResult<Vec<Diagnostic>> {
+        if !self.enabled() {
+            return Err(IdeError::unavailable("Language servers are disabled"));
+        }
         let snapshot = scope::snapshot_path(path, "diagnostics")?;
         let diagnoses = |c: &crate::caps::ServerCaps| c.restriction.diagnostics();
         let targets = tokio::select! {

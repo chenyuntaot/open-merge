@@ -711,8 +711,7 @@ pub fn set_settings(
             {
                 bridge.schedule();
             }
-            let lsp = project.lsp.clone();
-            host.runtime.spawn(async move { lsp.reconfigure().await });
+            project.lsp.reconfigure_soon();
         }
     }
     let roots_changed = key == "projectStructure"
@@ -769,8 +768,7 @@ pub(crate) fn apply_contributed_structure(host: &Host, project: &Arc<Project>) {
     if let Some(bridge) = &project.kotlin_bridge {
         bridge.schedule();
     }
-    let lsp = project.lsp.clone();
-    host.runtime.spawn(async move { lsp.reconfigure().await });
+    project.lsp.reconfigure_soon();
     let project = project.clone();
     host.runtime.spawn_blocking(move || {
         project.refresh_index_scope();

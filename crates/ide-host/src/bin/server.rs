@@ -371,7 +371,7 @@ async fn run(base: PathBuf, mode: Mode) -> RunOutcome {
             let sink_peer = peer.clone();
             let plugins_data = data_dir.clone();
             let host = Arc::new(
-                Host::new(HostConfig {
+                Host::open_merge(HostConfig {
                     config_dir,
                     local_data_dir: data_dir.clone(),
                     data_dir,
@@ -396,7 +396,7 @@ async fn run(base: PathBuf, mode: Mode) -> RunOutcome {
             RunOutcome::exit(0)
         }
         Mode::Scheduler => {
-            let host = Arc::new(Host::new(HostConfig {
+            let host = Arc::new(Host::open_merge(HostConfig {
                 config_dir,
                 local_data_dir: data_dir.clone(),
                 data_dir,
@@ -465,7 +465,7 @@ async fn run(base: PathBuf, mode: Mode) -> RunOutcome {
             }
             let recent = Arc::new(ide_workspace::RecentProjects::load(&config_dir));
             let host = Arc::new(
-                Host::new(HostConfig {
+                Host::open_merge(HostConfig {
                     config_dir,
                     local_data_dir: data_dir.clone(),
                     data_dir,

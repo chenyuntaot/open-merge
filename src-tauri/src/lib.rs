@@ -544,7 +544,7 @@ fn run_headless_scheduler(identifier: &str) -> i32 {
     };
     let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().expect("tokio runtime");
     runtime.block_on(async move {
-        let host = Arc::new(ide_host::Host::new(ide_host::HostConfig {
+        let host = Arc::new(ide_host::Host::open_merge(ide_host::HostConfig {
             config_dir,
             data_dir,
             local_data_dir,

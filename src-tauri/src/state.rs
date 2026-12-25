@@ -112,7 +112,7 @@ impl AppState {
         let mobile = Arc::new(crate::mobile::Mobile::new(&config_dir, &data_dir));
         let sink_mobile = mobile.clone();
         let host = Arc::new(
-            Host::new(ide_host::HostConfig {
+            Host::open_merge(ide_host::HostConfig {
                 config_dir: config_dir.clone(),
                 data_dir: data_dir.clone(),
                 local_data_dir,

@@ -108,6 +108,7 @@ impl HostConfig {
 }
 
 pub struct Host {
+    language_servers: bool,
     pub(crate) local_desktop: bool,
     local_database_tunnels: bool,
     /// Finders of non-Git working copies ([`Host::with_vcs_provider`]); Git is built in.
@@ -307,7 +308,16 @@ impl Host {
         self.home_dir.clone()
     }
 
+    /// The Git client shares the IDE host for documents and diffs, without language servers.
+    pub fn open_merge(config: HostConfig) -> Self {
+        Self::create(config, false)
+    }
+
     pub fn new(config: HostConfig) -> Self {
+        Self::create(config, true)
+    }
+
+    fn create(config: HostConfig, language_servers: bool) -> Self {
         let HostConfig {
             config_dir,
             data_dir,
@@ -335,6 +345,7 @@ impl Host {
         let automations = automations::AutomationService::new(&data_dir, boot_override);
         let global_sink = (sink_for)("main");
         let host = Self {
+            language_servers,
             plugin_host: Arc::default(),
             local_desktop: false,
             local_database_tunnels: false,
@@ -433,8 +444,7 @@ impl Host {
     pub fn plugin_languages_changed(&self) {
         for project in self.projects() {
             project.documents.redetect_languages();
-            let lsp = project.lsp.clone();
-            self.runtime.spawn(async move { lsp.reconfigure().await });
+            project.lsp.reconfigure_soon();
         }
     }
 

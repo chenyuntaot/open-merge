@@ -67,8 +67,7 @@ fn languages(host: &Host, window: &str) -> Vec<ide_language::LanguageConfig> {
 
 fn reconfigure_servers(host: &Host) {
     for project in host.projects() {
-        let lsp = project.lsp.clone();
-        host.runtime.spawn(async move { lsp.reconfigure().await });
+        project.lsp.reconfigure_soon();
     }
 }
 
