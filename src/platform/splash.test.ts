@@ -9,6 +9,14 @@ afterEach(() => vi.useRealTimers());
 
 const splash = () => document.getElementById("splash");
 
+it("releases the painted window without waiting for the progress animation", async () => {
+  const { hideSplash } = await import("./splash");
+  splash()!.innerHTML = '<div class="splash-bar"><i></i></div>';
+  hideSplash();
+  await vi.advanceTimersByTimeAsync(32);
+  expect(splash()?.classList.contains("splash-out")).toBe(true);
+});
+
 it("gives up on a slow launch after its time limit", async () => {
   const { holdSplash, hideSplash } = await import("./splash");
   holdSplash(new Promise(() => {}));

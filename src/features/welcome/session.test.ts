@@ -1,7 +1,9 @@
+import type { Settings } from "@/platform/ipc";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const openProject = vi.fn();
 const closeProject = vi.fn();
+const settingsGet = vi.fn(async () => ({ general: { reopenLastProject: true } }));
 const connectRemote = vi.fn();
 const UNC = String.raw`\\wsl.localhost\Ubuntu\home\me\app`;
 
@@ -12,7 +14,7 @@ vi.mock("@/platform/ipc", async (orig) => {
     isTauri: () => true,
     commands: {
       ...real.commands,
-      settingsGet: async () => ({ general: { reopenLastProject: true } }),
+      settingsGet,
       wslResolve: async (p: string) =>
         p === UNC ? { target: { kind: "wsl", distro: "Ubuntu" }, path: "/home/me/app" } : null,
     },
@@ -32,10 +34,11 @@ const { cancelReopen, reopenLastProject, useSession, _resetSessionForTests } = a
 const { provideStartupLaunch, useProject } = await import("@/platform/project");
 
 beforeEach(() => {
+  settingsGet.mockClear();
   openProject.mockReset();
   closeProject.mockReset().mockResolvedValue(undefined);
   connectRemote.mockReset();
-  useProject.setState({ project: null, lightEdit: false });
+  useProject.setState({ project: null, settings: null, lightEdit: false });
   sessionStorage.clear();
   localStorage.setItem("openidea.session.openProject", "/p/last");
   _resetSessionForTests();
@@ -80,6 +83,15 @@ describe("reopenLastProject", () => {
     provideStartupLaunch(Promise.resolve());
     await reopenLastProject();
     expect(openProject).toHaveBeenCalledWith("/p/last");
+  });
+
+  it("uses the settings already loaded for this launch to decide whether to reopen", async () => {
+    provideStartupLaunch(Promise.resolve());
+    const settings = { general: { reopenLastProject: false } } as Settings;
+    useProject.setState({ settings });
+    await reopenLastProject();
+    expect(settingsGet).not.toHaveBeenCalled();
+    expect(openProject).not.toHaveBeenCalled();
   });
 
   it("restores a session saved as a WSL UNC folder through the distro", async () => {

@@ -6,20 +6,6 @@
 const holds: Promise<unknown>[] = [];
 /** Never keep the splash longer than this; a slow open shows its own progress. */
 const MAX_WAIT_MS = 4000;
-const FILL_MS = 120;
-
-/** Runs the fake progress bar to 100% from wherever its animation has got to; false if nothing shows yet. */
-function completeBar(el: HTMLElement): boolean {
-  const fill = el.querySelector<HTMLElement>(".splash-bar > i");
-  if (!fill || getComputedStyle(el).opacity === "0") return false;
-  fill.style.transform = getComputedStyle(fill).transform;
-  fill.style.animation = "none";
-  void fill.offsetWidth;
-  fill.style.transition = `transform ${FILL_MS}ms ease-out`;
-  fill.style.transform = "scaleX(1)";
-  return true;
-}
-
 const questions = new Set<Promise<unknown>>();
 
 /**
@@ -58,18 +44,13 @@ export function hideSplash(): void {
     // Two frames: let React commit the state the holds produced before uncovering it.
     requestAnimationFrame(() =>
       requestAnimationFrame(() => {
-        setTimeout(
-          () => {
-            if (document.documentElement.dataset.boot === "failed") return;
-            el.classList.add("splash-out");
-            setTimeout(() => {
-              if (document.documentElement.dataset.boot === "failed") return;
-              el.remove();
-              window.dispatchEvent(new Event("openidea:boot-ready"));
-            }, 200);
-          },
-          completeBar(el) ? FILL_MS : 0,
-        );
+        if (document.documentElement.dataset.boot === "failed") return;
+        el.classList.add("splash-out");
+        setTimeout(() => {
+          if (document.documentElement.dataset.boot === "failed") return;
+          el.remove();
+          window.dispatchEvent(new Event("openidea:boot-ready"));
+        }, 200);
       }),
     );
   });

@@ -1,23 +1,28 @@
 import { auxiliaryWindow } from "./platform/auxWindow";
 import { initWebRuntime } from "./platform/webBridge";
-import { installCommonWindowBoot } from "./windowBoot";
 
 await initWebRuntime();
-await installCommonWindowBoot();
+// Fetch the selected window's modules alongside the shared shell. Both must be ready
+// before activating features or mounting the window.
+async function loadWindow<T>(entry: Promise<T>): Promise<T> {
+  const [module] = await Promise.all([
+    entry,
+    import("./windowBoot").then(({ installCommonWindowBoot }) => installCommonWindowBoot()),
+  ]);
+  return module;
+}
 
-// Auxiliary windows (`settings-<parent>`, `comparison-<parent>-<n>`, `diff-<parent>-<n>`,
-// `deployment-<parent>`, `new-project-<parent>`, `clone-<parent>`, `connect-<parent>`) load only their own module graph, without Workbench or CodeMirror
-// when not needed.
+// Auxiliary windows load only their own module graph.
 const aux = auxiliaryWindow();
 
 if (import.meta.env.VITE_OPENIDEA_PHONE) {
   // The phone app (`mobile/`): a client of a paired desktop.
-  const { bootPhone } = await import("./phone/boot");
+  const { bootPhone } = await loadWindow(import("./phone/boot"));
   bootPhone();
 } else if (aux) {
-  const { bootAuxiliaryWindow } = await import("./auxiliaryBoot");
+  const { bootAuxiliaryWindow } = await loadWindow(import("./auxiliaryBoot"));
   await bootAuxiliaryWindow(aux);
 } else {
-  const { bootWorkbenchWindow } = await import("./workbenchBoot");
+  const { bootWorkbenchWindow } = await loadWindow(import("./workbenchBoot"));
   await bootWorkbenchWindow();
 }

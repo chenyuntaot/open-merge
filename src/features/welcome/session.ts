@@ -137,12 +137,7 @@ export async function reopenLastProject(): Promise<void> {
   if (getCurrentWindow().label !== "main") return;
   const path = lastSessionProject();
   if (!path) return;
-  let settings: Settings | null = null;
-  try {
-    settings = await commands.settingsGet();
-  } catch {
-    /* use the local preference */
-  }
+  const settings = startup.settings ?? (await commands.settingsGet().catch(() => null));
   if (!reopenEnabled(settings, useSession.getState().reopenPref)) return;
   const current = useProject.getState();
   if (current.project || current.lightEdit) return;

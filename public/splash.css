@@ -59,7 +59,7 @@ body,
   overflow: hidden;
   background: rgb(127 127 127 / 0.18);
 }
-/* Fake progress: eases towards ~90% over the 4 s cap; hideSplash() fills it before fading out.
+/* Fake progress: eases towards ~90% over the 4 s cap.
    The remembered accent comes first: tokens.css brings the theme's default --accent before
    settings restore a custom one, which would flash the default mid-load. */
 .splash-bar > i {
