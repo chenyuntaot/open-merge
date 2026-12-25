@@ -51,33 +51,24 @@ jobs:
       deployment: false
     env:
       OPENIDEA_OFFICIAL_PLUGIN_KEYS: ${{ needs.plugin-keys.outputs.keys }}
-      OPENIDEA_BUILD: ${{ github.sha }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - name: macOS arm64
-            os: macos-latest
+            os: macos-15-intel
             target: aarch64-apple-darwin
+            arch: arm64
           - name: macOS x64
-            os: macos-latest
+            os: macos-15-intel
             target: x86_64-apple-darwin
-          - name: Linux x64
-            os: ubuntu-22.04
-            target: x86_64-unknown-linux-gnu
-          - name: Linux arm64
-            os: ubuntu-22.04-arm
-            target: aarch64-unknown-linux-gnu
-          - name: Windows arm64
-            os: windows-11-arm
-            target: aarch64-pc-windows-msvc
-          - name: Windows x64
-            os: windows-latest
-            target: x86_64-pc-windows-msvc
+            arch: x86_64
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { ref: "${{ env.TAG }}", persist-credentials: false }
+      - name: Record tagged source revision
+        run: echo "OPENIDEA_BUILD=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with: { version: 11 }
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -123,6 +114,9 @@ jobs:
       - name: Compile for signing
         if: steps.signing.outputs.updater == 'true'
         run: pnpm exec tauri build --no-bundle --target ${{ matrix.target }}
+      - name: Verify compiled architecture
+        if: steps.signing.outputs.updater == 'true'
+        run: xcrun lipo target/${{ matrix.target }}/release/OpenMerge -verify_arch ${{ matrix.arch }}
       - name: Bundle and sign
         if: steps.signing.outputs.updater == 'true'
         uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0.6.2
@@ -215,10 +209,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { runner: ubuntu-22.04, target: x86_64-unknown-linux-musl, os: linux, arch: x86_64 }
-          - { runner: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl, os: linux, arch: aarch64 }
-          - { runner: macos-latest, target: aarch64-apple-darwin, os: macos, arch: aarch64 }
-          - { runner: macos-latest, target: x86_64-apple-darwin, os: macos, arch: x86_64 }
+          - { runner: macos-15-intel, target: x86_64-apple-darwin, os: macos, arch: x86_64 }
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -282,6 +273,10 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           gh release download "$TAG" -p 'openidea-server-*.gz' -D "$RUNNER_TEMP/server"
+          gh release download "$TAG" -p 'openidea-server-*.gz.sha256' -D "$RUNNER_TEMP/server"
+          for platform in linux-x86_64 linux-aarch64 macos-x86_64 macos-aarch64; do
+            (cd "$RUNNER_TEMP/server" && sha256sum --check "openidea-server-$platform.gz.sha256")
+          done
           for asset in "$RUNNER_TEMP"/server/*.gz; do
             pnpm exec tauri signer sign "$asset"
           done

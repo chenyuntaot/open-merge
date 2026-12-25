@@ -1,7 +1,5 @@
 name: Release
 on:
-  push:
-    tags: ["v*"]
   workflow_dispatch:
     inputs:
       tag:
@@ -17,7 +15,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: release-${{ inputs.tag || github.ref_name }}
+  group: macos-recovery-${{ inputs.tag || github.ref_name }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -30,6 +28,7 @@ env:
 jobs:
   # Creates (or reuses) one draft release that every platform build uploads into.
   create-release:
+    if: inputs.tag == 'v0.1.66'
     permissions:
       contents: write
     runs-on: ubuntu-latest
@@ -175,6 +174,14 @@ jobs:
           RELEASE_ID: ${{ needs.create-release.outputs.release_id }}
         with:
           script: |
+            const { owner, repo } = context.repo;
+            const { data: previous } = await github.rest.repos.getReleaseByTag({ owner, repo, tag: "v0.1.65" });
+            const assets = await github.paginate(github.rest.repos.listReleaseAssets, {
+              owner, repo, release_id: Number(process.env.RELEASE_ID),
+            });
+            const present = new Set(assets.filter(a => a.size > 0 && a.state === "uploaded").map(a => a.name));
+            const missing = previous.assets.map(a => a.name.replaceAll("0.1.65", "0.1.66")).filter(n => !present.has(n));
+            if (missing.length) throw new Error("Missing release assets: " + missing.join(", "));
             await github.rest.repos.updateRelease({
               ...context.repo, release_id: Number(process.env.RELEASE_ID), draft: false,
             });
