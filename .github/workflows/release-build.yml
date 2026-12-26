@@ -17,160 +17,75 @@ env:
   TAG: ${{ inputs.tag }}
 
 jobs:
-  plugin-keys:
-    permissions: {}
-    environment:
-      name: release
-      deployment: false
-    runs-on: ubuntu-latest
-    outputs:
-      keys: ${{ steps.keys.outputs.keys }}
-    steps:
-      # The official plugins' public key (from PLUGIN_SIGNING_KEY, the seed
-      # `openidea-plugin keygen` writes), built into the app: their packages
-      # must carry its signature whatever the marketplace index lists. Without
-      # the secret the app takes the index's word, as development builds do.
-      - id: keys
-        env:
-          SIGNING_KEY: ${{ secrets.PLUGIN_SIGNING_KEY }}
-        run: |
-          if [ -n "$SIGNING_KEY" ]; then
-            seed="$(printf %s "$SIGNING_KEY" | base64 -d | od -An -tx1 | tr -d ' \n')"
-            key="$(printf '302e020100300506032b657004220420%s' "$seed" | xxd -r -p |
-              openssl pkey -inform DER -pubout -outform DER | tail -c 32 | base64)"
-            echo "keys=$key" >> "$GITHUB_OUTPUT"
-          fi
-
-  build:
+  collect:
     permissions:
       contents: write
-    needs: plugin-keys
-    name: Build (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RELEASE_ID: ${{ inputs.release_id }}
+    steps:
+      - name: Restore original signed packages to the tagged draft
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RELEASE_ID" = 497622646
+          base="repos/$GH_REPO/releases"
+          gh api "$base/497146808" > original.json
+          jq -e '.draft and .name == "OpenMerge v0.1.66" and (.assets | length == 20)' original.json
+          gh api "$base/$RELEASE_ID" > current.json
+          jq -e '.draft and .tag_name == "v0.1.66"' current.json
+          mkdir assets
+          cd assets
+          while read -r id name digest; do
+            if jq -e --arg n "$name" --arg h "$digest" '.assets[] | select(.name==$n and .digest==$h)' ../current.json > /dev/null; then continue; fi
+            gh api -H 'Accept: application/octet-stream' "$base/assets/$id" > "$name"
+            echo "${digest#sha256:}  $name" | sha256sum -c -
+            gh release upload "$TAG" "$name"
+          done < <(jq -r '.assets[] | [.id,.name,.digest] | @tsv' ../original.json)
+          jq '{tag_name:"v0.1.66", draft:true, body}' ../original.json | gh api --method PATCH "$base/$RELEASE_ID" --input - --jq '.tag_name' | grep -Fx "$TAG"
+
+  build:
+    needs: collect
+    name: Portable (${{ matrix.target }})
+    permissions:
+      contents: write
     environment:
       name: release
       deployment: false
-    env:
-      OPENIDEA_OFFICIAL_PLUGIN_KEYS: ${{ needs.plugin-keys.outputs.keys }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - name: macOS arm64
-            os: macos-15-intel
-            target: aarch64-apple-darwin
-            arch: arm64
-          - name: macOS x64
-            os: macos-15-intel
-            target: x86_64-apple-darwin
-            arch: x86_64
-    runs-on: ${{ matrix.os }}
+          - { target: x86_64-pc-windows-msvc, arch: x64, runner: windows-latest }
+          - { target: aarch64-pc-windows-msvc, arch: arm64, runner: windows-11-arm }
+    runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: { ref: "${{ env.TAG }}", persist-credentials: false }
-      - name: Record tagged source revision
-        run: echo "OPENIDEA_BUILD=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
         with: { version: 11 }
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with: { node-version: 22, cache: pnpm }
-      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
-        with: { targets: "${{ matrix.target }}" }
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with: { key: "${{ matrix.target }}", cache-on-failure: true }
-      # The release link of the arm64 app outgrows the 16 GB runner (killed mid-link in
-      # v0.1.60): give it swap.
-      - name: Swap
-        if: matrix.target == 'aarch64-unknown-linux-gnu'
-        run: |
-          sudo fallocate -l 16G /swapfile2
-          sudo chmod 600 /swapfile2
-          sudo mkswap /swapfile2
-          sudo swapon /swapfile2
-          free -h
-      - name: Linux deps
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf
       - run: pnpm install --frozen-lockfile
-      # tauri-action takes the first tauri.conf.json it finds in the checkout, and mobile/ sorts
-      # before src-tauri/: without this it looks for the mobile app's bundles.
-      - name: Hide the mobile app's config
-        shell: bash
-        run: rm mobile/tauri.conf.json
-      # Signing is optional: forks and unconfigured repos produce unsigned builds instead of
-      # failing. The secrets go only into the steps that sign (never $GITHUB_ENV), so the other
-      # steps and the actions' post steps never see them. Tauri treats a set-but-empty key as a
-      # key, so the unsigned build is a separate step without the secrets.
-      - name: Signing configured
-        id: signing
-        shell: bash
+      - name: Extract the released Windows executable
+        shell: pwsh
         env:
-          UPDATER_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          APPLE_ID: ${{ runner.os == 'macOS' && secrets.APPLE_ID || '' }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          echo "updater=$([ -n "$UPDATER_KEY" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
-          echo "apple=$([ -n "$APPLE_ID" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
-      - name: Compile for signing
-        if: steps.signing.outputs.updater == 'true'
-        run: pnpm exec tauri build --no-bundle --target ${{ matrix.target }}
-      - name: Verify compiled architecture
-        if: steps.signing.outputs.updater == 'true'
-        run: xcrun lipo target/${{ matrix.target }}/release/OpenMerge -verify_arch ${{ matrix.arch }}
-      - name: Bundle and sign
-        if: steps.signing.outputs.updater == 'true'
-        uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0.6.2
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-          APPLE_CERTIFICATE: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE || '' }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
-          APPLE_SIGNING_IDENTITY: ${{ runner.os == 'macOS' && secrets.APPLE_SIGNING_IDENTITY || '' }}
-          APPLE_ID: ${{ runner.os == 'macOS' && secrets.APPLE_ID || '' }}
-          APPLE_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_PASSWORD || '' }}
-          APPLE_TEAM_ID: ${{ runner.os == 'macOS' && secrets.APPLE_TEAM_ID || '' }}
-        with:
-          tauriScript: bash .github/scripts/bundle-built-app.sh
-          releaseId: ${{ inputs.release_id }}
-          tagName: ${{ env.TAG }}
-          args: --target ${{ matrix.target }}
-          # The parallel builds would race on one latest.json; `updater-manifest` writes it once.
-          includeUpdaterJson: false
-      - name: Build (unsigned)
-        if: steps.signing.outputs.updater != 'true'
-        uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0.6.2
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          releaseId: ${{ inputs.release_id }}
-          tagName: ${{ env.TAG }}
-          args: --target ${{ matrix.target }}
-          includeUpdaterJson: false
-      # tauri-action notarizes the .app but not the DMG around it; notarize and
-      # staple the DMG too, then replace the uploaded asset.
-      - name: Notarize DMG
-        if: runner.os == 'macOS' && steps.signing.outputs.apple == 'true'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: |
-          for dmg in target/${{ matrix.target }}/release/bundle/dmg/*.dmg; do
-            xcrun notarytool submit "$dmg" --apple-id "$APPLE_ID" --password "$APPLE_PASSWORD" \
-              --team-id "$APPLE_TEAM_ID" --wait
-            xcrun stapler staple "$dmg"
-            # Release assets have no spaces: GitHub stored the first upload with dots.
-            asset="$RUNNER_TEMP/$(basename "$dmg" | tr ' ' .)"
-            cp "$dmg" "$asset"
-            gh release upload "$TAG" "$asset" --clobber
-          done
-      # Portable Windows builds (#1857): on Windows Tauri embeds the
-      # frontend in the exe and WebView2 is a system component, so zipping
-      # the raw exe gives an unpack-and-run alternative to the installers.
+          $msi = "OpenMerge_0.1.66_${{ matrix.arch }}_en-US.msi"
+          gh release download $env:TAG -p $msi
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $stage = Join-Path $env:RUNNER_TEMP 'unpacked'
+          $proc = Start-Process msiexec -ArgumentList "/a `"$PWD\$msi`" /qn TARGETDIR=`"$stage`"" -Wait -PassThru
+          if ($proc.ExitCode) { exit $proc.ExitCode }
+          $exe = @(Get-ChildItem $stage -Recurse -File -Filter OpenMerge.exe)
+          if ($exe.Length -ne 1) { throw "Expected one OpenMerge.exe in the MSI" }
+          $dir = New-Item -ItemType Directory -Force 'target/${{ matrix.target }}/release'
+          Copy-Item $exe[0].FullName $dir
+          Get-ChildItem $exe[0].Directory -File -Filter WebView2Loader.dll | Copy-Item -Destination $dir
       - name: Portable zip
-        if: runner.os == 'Windows'
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -209,7 +124,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { runner: macos-15-intel, target: x86_64-apple-darwin, os: macos, arch: x86_64 }
+          - { runner: ubuntu-22.04, target: x86_64-unknown-linux-musl, os: linux, arch: x86_64 }
+          - { runner: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl, os: linux, arch: aarch64 }
+          - { runner: macos-15-intel, target: aarch64-apple-darwin, os: macos, arch: aarch64 }
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

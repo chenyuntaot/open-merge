@@ -15,7 +15,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: macos-recovery-${{ inputs.tag || github.ref_name }}
+  group: complete-release-${{ inputs.tag || github.ref_name }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -183,5 +183,5 @@ jobs:
             const missing = previous.assets.map(a => a.name.replaceAll("0.1.65", "0.1.66")).filter(n => !present.has(n));
             if (missing.length) throw new Error("Missing release assets: " + missing.join(", "));
             await github.rest.repos.updateRelease({
-              ...context.repo, release_id: Number(process.env.RELEASE_ID), draft: false,
+              ...context.repo, release_id: Number(process.env.RELEASE_ID), tag_name: process.env.TAG, draft: false,
             });
